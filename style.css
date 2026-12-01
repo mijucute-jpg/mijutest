@@ -52,8 +52,8 @@ input, textarea { font: inherit; color: inherit; background: var(--surface); bor
 .step button { width: 34px; height: 34px; border: 0; background: none; font-size: 18px; border-radius: 50%; } .step span { min-width: 22px; text-align: center; font-weight: 600; }
 .link { background: none; border: 0; color: var(--muted); font-size: 12px; padding: 2px 0; text-decoration: underline; }
 .visit { margin: 12px 0; padding: 14px 16px; background: var(--surface); border-radius: var(--r-l); display: flex; align-items: center; gap: 10px; } .visit .tx { flex: 1; min-width: 0; } .visit small { color: var(--muted); display: block; }
-.bar { position: sticky; bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 12px); margin-top: 14px; }
-.sum { display: flex; justify-content: space-between; padding: 6px 4px 12px; font-size: 18px; font-weight: 700; }
+.bar { position: sticky; bottom: calc(var(--tabs) + env(safe-area-inset-bottom)); margin: 14px -18px 0; padding: 12px 18px 14px; background: var(--bg); border-top: 1px solid var(--line); z-index: 2; }
+.sum { display: flex; justify-content: space-between; padding: 0 4px 10px; font-size: 18px; font-weight: 700; }
 .ord { background: var(--surface); border-radius: var(--r-l); padding: 16px; margin-bottom: 12px; }
 .ord header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; } .ord header b { font-size: 17px; } .ord header small { color: var(--muted); }
 .ord ul { list-style: none; padding: 0; margin: 0 0 10px; color: var(--muted); } .ord ul li { padding: 2px 0; }
@@ -84,7 +84,7 @@ details { background: var(--surface); border-radius: var(--r-m); padding: 12px 1
 .login { min-height: 100dvh; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; }
 .login .hd { background: var(--brand); color: var(--on-brand); padding: 72px 26px 40px; border-radius: 0 0 34px 34px; } .login .hd .mark { color: #fff; font-size: 42px; display: block; } .login .hd p { margin: 8px 0 0; opacity: .85; }
 .login form { padding: 26px; display: grid; gap: 12px; } .login label { font-size: 13px; color: var(--muted); display: grid; gap: 6px; } .err { color: var(--danger); min-height: 20px; font-size: 14px; } .hint { color: var(--muted); font-size: 12px; text-align: center; }
-#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 86px); background: #2b2525; color: #fff; padding: 11px 18px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 90%; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 140px); background: #2b2525; color: #fff; padding: 11px 18px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 90%; }
 #toast.on { opacity: .96; }
 @keyframes fade { from { opacity: 0; } } @keyframes up { from { transform: translateY(40px); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
