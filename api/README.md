@@ -3,36 +3,36 @@
 기존 COM+ 를 대체하는 범용 저장 프로시저 호출 API. **아직 빌드 검증 전**이므로 처음 빌드할 때 오류가 나면 메시지를 알려 주세요.
 
 ## 동작 규칙
-- `POST /api/sp/usp_WEB_xxx` 본문(JSON) = 프로시저 파라미터 → 결과를 `{rows:[...], tables:[[...],...]}` 로 반환
-- 이름이 `usp_WEB_` 로 시작하는 프로시저만 호출 가능 (허용 목록)
+- `POST /api/sp/{프로시저명}` 본문(JSON) = 프로시저 파라미터 → 결과를 `{rows:[...], tables:[[...],...]}` 로 반환
+- `usp_WEB_xxx` 또는 기존 카페 형식 `WEB######AP_xxx` 이름의 프로시저만 호출 가능 (허용 목록)
 - 프로시저에 `@LoginUserId` 파라미터가 있으면 로그인한 사번이 서버에서 자동으로 들어간다 (화면 값은 무시)
 - 프로시저에서 `RAISERROR('메시지',16,1)` 또는 `THROW 50000,'메시지',1` 로 낸 오류는 메시지가 화면에 그대로 표시된다
-- `POST /api/login` {id,pw} → `Auth:LoginProc` 프로시저 호출 (기본 `usp_WEB_Login`, `sql/01_login_template.sql` 참고)
+- `POST /api/login` {id,pw} → `Auth:LoginProc` 호출 (기본 `WEB401101AP_A10`, 결과의 `err_yn=0` 이면 성공, `u_id`/`u_name` 사용)
 - `GET /api/me`, `POST /api/logout`, `GET /api/health` (DB 연결 확인)
 - 로그인 5회 실패 시 5분 잠금, 쿠키 세션(12시간)
 
 ## 빌드 (인터넷이 되는 PC, .NET SDK 10 필요)
 ```
 cd api
-dotnet publish -c Release -o D:\WEB\CAFEAPI
+dotnet publish -c Release -o D:\new_web\server\api
 ```
 
 ## 설정
-`D:\WEB\CAFEAPI\appsettings.Production.json` 을 새로 만들어 실제 값을 넣는다 (Git 에 올리지 않는 파일).
+`D:\new_web\server\api\appsettings.Production.json` 을 새로 만들어 실제 값을 넣는다 (Git 에 올리지 않는 파일).
 ```json
 {
   "ConnectionStrings": { "Db": "Server=서버주소;Database=DB이름;User Id=웹전용계정;Password=비밀번호;Encrypt=True;TrustServerCertificate=True" },
-  "Static": { "Dir": "D:\\WEB\\CAFE" }
+  "Static": { "Dir": "D:\\new_web\\web" }
 }
 ```
 HTTPS 로 운영하게 되면 `"Auth": { "CookieSecure": true }` 를 추가한다.
 
 ## IIS 설정
 1. 응용 프로그램 풀 `cafe`: .NET CLR 버전 = **관리 코드 없음**
-2. 사이트 `cafe` 의 실제 경로를 `D:\WEB\CAFEAPI` 로 변경 (화면 파일은 `Static:Dir` 의 `D:\WEB\CAFE` 에서 서비스됨)
-3. 폴더 권한: `D:\WEB\CAFEAPI` 와 `D:\WEB\CAFE` 에 `IIS AppPool\cafe` 읽기 및 실행
+2. 사이트 `cafe` 의 실제 경로를 `D:\new_web\server\api` 로 변경 (화면 파일은 `Static:Dir` 의 `D:\new_web\web` 에서 서비스됨)
+3. 폴더 권한: `D:\new_web\server\api` 와 `D:\new_web\web` 에 `IIS AppPool\cafe` 읽기 및 실행
 4. 확인: `http://localhost:8080/api/health` → `{"ok":true}`
 
 ## 문제 확인
-- 500.19/500.30 : Hosting Bundle 설치 순서, 응용 프로그램 풀 설정 확인. `D:\WEB\CAFEAPI\logs` 가 필요하면 `web.config` 의 `stdoutLogEnabled` 를 true 로
+- 500.19/500.30 : Hosting Bundle 설치 순서, 응용 프로그램 풀 설정 확인. `D:\new_web\server\api\logs` 가 필요하면 `web.config` 의 `stdoutLogEnabled` 를 true 로
 - "프로시저를 찾을 수 없거나 실행 권한이 없습니다" : 프로시저 이름, 웹 계정의 EXECUTE 권한 확인

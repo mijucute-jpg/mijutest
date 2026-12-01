@@ -86,9 +86,10 @@ api.MapGet("/me", IResult (HttpContext ctx) =>
     return Results.Json(new { user = (object?)null });
 });
 
-// 로그인: 로그인 프로시저(Auth:LoginProc)를 호출해 결과가 있으면 성공으로 본다.
-// 프로시저는 @UserId, @Password 를 받고 성공 시 UserId, UserName 컬럼을 가진 1행을 돌려준다.
-api.MapPost("/login", async Task<IResult> (LoginReq req, HttpContext ctx, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
+// 로그인: 기존 로그인 프로시저(Auth:LoginProc)를 호출한다.
+// 파라미터 이름은 Auth:IdParam / Auth:PwParam, 고정값은 Auth:Extra 로 설정한다.
+// 결과 1행의 err_yn 이 0 이면 성공이고 u_id, u_name 컬럼으로 로그인 정보를 만든다.
+api.MapPost("/login", async Task<IResult> (LoginReq req, HttpContext ctx, SpExecutor sp, IConfiguration cfg, ILogger<SpExecutor> log, CancellationToken ct) =>
 {
     var id = req.Id?.Trim() ?? "";
     var pw = req.Pw ?? "";
@@ -99,19 +100,28 @@ api.MapPost("/login", async Task<IResult> (LoginReq req, HttpContext ctx, SpExec
     if (LoginGuard.IsLocked(key))
         return Results.Json(new { message = "로그인 시도가 너무 많습니다. 5분 뒤에 다시 시도하세요." }, statusCode: 429);
 
-    var proc = cfg["Auth:LoginProc"] ?? "usp_WEB_Login";
-    var args = JsonSerializer.SerializeToElement(new { UserId = id, Password = pw });
-    var sets = await sp.RunAsync(proc, args, null, ct);
+    var proc = cfg["Auth:LoginProc"] ?? "WEB401101AP_A10";
+    var args = new Dictionary<string, string?>
+    {
+        [cfg["Auth:IdParam"] ?? "v_id"] = id,
+        [cfg["Auth:PwParam"] ?? "v_pw"] = pw
+    };
+    foreach (var kv in cfg.GetSection("Auth:Extra").GetChildren())
+        args[kv.Key] = kv.Value;
+
+    var sets = await sp.RunAsync(proc, JsonSerializer.SerializeToElement(args), null, ct);
     var row = sets.FirstOrDefault()?.FirstOrDefault();
-    if (row is null)
+    var errYn = row is null ? "1" : (Util.Col(row, "err_yn") ?? "1");
+    if (row is null || errYn != "0")
     {
         LoginGuard.Fail(key);
+        if (row is not null) log.LogInformation("로그인 실패 {Id}: {Msg}", id, Util.Col(row, "err_msg"));
         return Results.Json(new { message = "사번 또는 비밀번호가 맞지 않습니다." }, statusCode: 401);
     }
 
     LoginGuard.Clear(key);
-    var userId = Util.Col(row, "UserId") ?? id;
-    var userName = Util.Col(row, "UserName") ?? id;
+    var userId = Util.Col(row, "u_id") ?? id;
+    var userName = Util.Col(row, "u_name") ?? id;
 
     var identity = new ClaimsIdentity(
         new[] { new Claim(ClaimTypes.NameIdentifier, userId), new Claim(ClaimTypes.Name, userName) },
@@ -127,7 +137,7 @@ api.MapPost("/logout", async Task<IResult> (HttpContext ctx) =>
     return Results.Json(new { });
 });
 
-// 범용 프로시저 호출: POST /api/sp/usp_WEB_xxx   본문(JSON 객체) = 프로시저 파라미터
+// 범용 프로시저 호출: POST /api/sp/{프로시저명}   본문(JSON 객체) = 프로시저 파라미터
 api.MapPost("/sp/{name}", async Task<IResult> (string name, HttpContext ctx, SpExecutor sp, CancellationToken ct) =>
 {
     var limit = ctx.Features.Get<IHttpMaxRequestBodySizeFeature>();

@@ -14,7 +14,7 @@ public sealed class SpException : Exception
 
 /// <summary>
 /// 저장 프로시저를 범용으로 실행한다. (기존 COM+ 역할)
-/// - 이름이 usp_WEB_ 로 시작하는 프로시저만 실행할 수 있다.
+/// - 이름이 usp_WEB_xxx 이거나 기존 카페 프로시저 형식(WEB + 숫자 6자리 + AP_xxx)인 것만 실행할 수 있다.
 /// - 프로시저의 파라미터 정의를 DB 에서 읽어, 화면이 보낸 JSON 값과 이름으로 맞춘다.
 /// - @LoginUserId 파라미터는 화면 값을 무시하고 로그인한 사용자 ID 를 서버가 넣는다.
 /// - RAISERROR/THROW(사용자 오류 번호 50000 이상)의 메시지는 화면에 그대로 전달한다.
@@ -24,7 +24,7 @@ public sealed class SpExecutor
     private sealed record ParamMeta(string Name, SqlDbType Type, int Size, byte Precision, byte Scale);
 
     private static readonly Regex NameRx =
-        new("^usp_WEB_[A-Za-z0-9_]{1,100}$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        new("^(usp_WEB_[A-Za-z0-9_]{1,100}|WEB[0-9]{6}AP_[A-Za-z0-9_]{1,20})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly string _cs;
     private readonly ILogger<SpExecutor> _log;
