@@ -2,7 +2,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => Number(n).toLocaleString('ko-KR') + '원';
 const CATS = ['전체', '커피', '라떼', '에이드·티', '스무디'];
-const S = { user: null, tab: 'menu', cat: '전체', menu: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
+const S = { fav: [], user: null, tab: 'menu', cat: '전체', menu: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
 const byId = {}; let uid = 0, toastT;
 
 /* 음료 색을 그대로 담은 컵 일러스트 (사진 없이도 메뉴가 구분된다) */
@@ -19,6 +19,7 @@ const ICO = {
   cart: "<path d='M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1'/>",
   orders: "<path d='M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'/>",
   plus: "<path d='M12 5v14M5 12h14'/>",
+  fav: "<path d='M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'/>",
 };
 const ico = (k) => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>${ICO[k]}</svg>`;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1900); }
@@ -26,9 +27,10 @@ async function run(fn) { try { return await fn(); } catch (e) { toast(e.message 
 const cartCount = () => S.cart.reduce((s, x) => s + x.qty, 0);
 const cartSum = () => S.cart.reduce((s, x) => s + x.unitPrice * x.qty, 0);
 
+const heart = (id) => `<button class="fav" data-act="fav" data-id="${id}" aria-pressed="${S.fav.includes(id)}" aria-label="즐겨찾기">${ico('fav')}</button>`;
 function items(list) {
   if (!list.length) return `<div class="empty"><b>찾는 메뉴가 없어요</b>다른 이름으로 검색해 보세요.</div>`;
-  return `<div class="grid">${list.map((m) => { byId[m.id] = m; return `<div class="item" style="--tone:${esc(m.tone || '#4a2c20')}"><button class="tile" data-act="opt" data-id="${m.id}" aria-label="${esc(m.name)} 옵션 선택">${cup(m.tone, m.iced)}</button>${m.popular ? '<span class="pop">인기</span>' : ''}<button class="plus" data-act="quick" data-id="${m.id}" aria-label="${esc(m.name)} 바로 담기">${ico('plus')}</button><div class="nm">${esc(m.name)}</div><div class="pr">${won(m.price)}</div></div>`; }).join('')}</div>`;
+  return `<div class="grid">${list.map((m) => { byId[m.id] = m; return `<div class="item" style="--tone:${esc(m.tone || '#4a2c20')}"><button class="tile" data-act="opt" data-id="${m.id}" aria-label="${esc(m.name)} 옵션 선택">${cup(m.tone, m.iced)}</button>${m.popular ? '<span class="pop">인기</span>' : ''}${heart(m.id)}<button class="plus" data-act="quick" data-id="${m.id}" aria-label="${esc(m.name)} 바로 담기">${ico('plus')}</button><div class="nm">${esc(m.name)}</div><div class="pr">${won(m.price)}</div></div>`; }).join('')}</div>`;
 }
 function empty(t, d, btn) { return `<div class="empty"><b>${t}</b>${d}${btn ? `<br><button class="btn" data-act="tab" data-v="menu">${btn}</button>` : ''}</div>`; }
 
@@ -37,8 +39,14 @@ function viewMenu() {
   return `<div class="hello"><h1>${esc(S.user.name)}님,<br>오늘은 뭐 드실래요?</h1></div>
   <div class="chips" role="group" aria-label="카테고리">${CATS.map((c) => `<button class="chip" aria-pressed="${S.cat === c}" data-act="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>${items(list)}`;
 }
+const matches = () => (S.q ? S.menu.filter((m) => m.name.replace(/\s/g, '').includes(S.q.replace(/\s/g, ''))) : S.menu);
 function viewSearch() {
-  return `<div class="page"><h2>메뉴 검색</h2><form class="search" data-form="search"><input name="q" value="${esc(S.q)}" placeholder="메뉴 이름을 입력하세요" aria-label="메뉴 검색" enterkeyhint="search"><button class="btn">검색</button></form></div>${S.q ? items(S.menu) : ''}`;
+  return `<div class="stick"><h2>메뉴 검색</h2><form class="search" data-form="search" role="search"><input name="q" value="${esc(S.q)}" placeholder="메뉴 이름을 입력하세요" aria-label="메뉴 검색" enterkeyhint="search" autocomplete="off"><button class="btn">검색</button></form></div><div id="results">${items(matches())}</div>`;
+}
+function viewFav() {
+  const list = S.menu.filter((m) => S.fav.includes(m.id));
+  if (!list.length) return `<div class="page"><h2>즐겨찾기</h2>${empty('아직 즐겨찾는 메뉴가 없어요', '메뉴의 하트를 누르면 여기에 모여요.', '메뉴 보러 가기')}</div>`;
+  return `<div class="page"><h2>즐겨찾기</h2></div><p class="note">자주 마시는 메뉴를 바로 담을 수 있어요.</p>${items(list)}`;
 }
 function viewCart() {
   if (!S.cart.length) return `<div class="page"><h2>장바구니</h2>${empty('장바구니가 비었어요', '마음에 드는 메뉴를 담아 보세요.', '메뉴 보러 가기')}</div>`;
@@ -52,20 +60,21 @@ function viewOrders() {
 }
 function view() {
   if (!S.user) return `<div class="login"><div class="hd"><span class="mark">Tempus 1987</span><p>사내 카페 주문</p></div><form data-form="login"><label>사번<input name="id" autocomplete="username" inputmode="numeric" required></label><label>비밀번호<input name="pw" type="password" autocomplete="current-password" required></label><div class="err" id="lerr" role="alert"></div><button class="btn wide">로그인</button>${CONFIG.MOCK ? '<p class="hint">테스트 화면입니다. 비밀번호는 1234</p>' : ''}</form></div>`;
-  const body = { menu: viewMenu, search: viewSearch, cart: viewCart, orders: viewOrders }[S.tab]();
+  const body = { menu: viewMenu, search: viewSearch, fav: viewFav, cart: viewCart, orders: viewOrders }[S.tab]();
   const n = cartCount();
   const tab = (k, t) => `<button data-act="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${ico(k)}${t}${k === 'cart' && n ? `<span class="nb">${n}</span>` : ''}</button>`;
   const pill = n && S.tab !== 'cart' ? `<button class="cartpill" data-act="tab" data-v="cart"><span>장바구니 ${n}개 보기</span><span>${won(cartSum())}</span></button>` : '';
-  return `<div class="app"><div class="top"><span class="mark">Tempus 1987</span><button class="ghost" data-act="logout">로그아웃</button></div>${body}</div>${pill}<nav class="tabbar" aria-label="주요 메뉴">${tab('menu', '메뉴')}${tab('search', '검색')}${tab('cart', '장바구니')}${tab('orders', '주문내역')}</nav>`;
+  return `<div class="app"><div class="top"><span class="mark">Tempus 1987</span><button class="ghost" data-act="logout">로그아웃</button></div>${body}</div>${pill}<nav class="tabbar" aria-label="주요 메뉴">${tab('menu', '메뉴')}${tab('search', '검색')}${tab('fav', '즐겨찾기')}${tab('cart', '장바구니')}${tab('orders', '주문내역')}</nav>`;
 }
 function render() { const y = scrollY; $('#app').innerHTML = view(); scrollTo(0, y); }
 
 async function load(tab) {
   S.tab = tab;
   if (tab === 'menu') S.menu = await api.menu();
-  if (tab === 'search') S.menu = S.q ? await api.menu(S.q) : [];
+  if (tab === 'search' || tab === 'fav') S.menu = await api.menu();
   if (tab === 'orders') S.orders = await api.orders();
-  S.cart = await api.cart();
+  S.cart = await api.cart(); S.fav = await api.favs();
+  S.menu.forEach((m) => (byId[m.id] = m));
   if (!Object.keys(byId).length) (await api.menu()).forEach((m) => (byId[m.id] = m));
   render();
 }
@@ -76,12 +85,12 @@ function modal(body, label) {
   m.addEventListener('click', (e) => { if (e.target === m) closeModal(); });
   document.body.appendChild(m); document.body.style.overflow = 'hidden'; return m;
 }
-function closeModal() { $('#modal')?.remove(); document.body.style.overflow = ''; }
+function closeModal() { const had = $('#modal'); had?.remove(); document.body.style.overflow = ''; if (had && S.user && S.tab === 'fav') render(); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
 async function optionSheet(id) {
   const menu = byId[id], groups = await api.options(id); let qty = 1;
-  const m = modal(`<div class="hero" style="--tone:${esc(menu.tone || '#4a2c20')}">${cup(menu.tone, menu.iced)}</div><h3>${esc(menu.name)}</h3><p class="base">${won(menu.price)}</p>
+  const m = modal(`<div class="hero" style="--tone:${esc(menu.tone || '#4a2c20')}">${heart(menu.id)}${cup(menu.tone, menu.iced)}</div><h3>${esc(menu.name)}</h3><p class="base">${won(menu.price)}</p>
   <form data-form="opt">${groups.map((g, gi) => `<fieldset class="grp" style="border:0;padding:0;margin:0 0 16px"><legend style="padding:0"><h4>${esc(g.name)}${g.type === 'check' ? ' (여러 개 선택)' : ''}</h4></legend><div class="opts">${g.items.map((it, ii) => `<label><input type="${g.type === 'check' ? 'checkbox' : 'radio'}" name="g${gi}" value="${ii}" ${g.type !== 'check' && ii === 0 ? 'checked' : ''}><span>${esc(it.label)}${it.price ? `<small>+${won(it.price)}</small>` : ''}</span></label>`).join('')}</div></fieldset>`).join('')}
   <div class="qrow"><span>수량</span><div class="step"><button type="button" data-q="-1" aria-label="하나 빼기">−</button><span id="qv">1</span><button type="button" data-q="1" aria-label="하나 더하기">+</button></div></div>
   <button class="btn wide" id="cta"></button></form>`, menu.name);
@@ -111,6 +120,7 @@ document.addEventListener('click', (e) => {
     if (a === 'tab') { scrollTo(0, 0); await load(el.dataset.v); }
     else if (a === 'cat') { S.cat = el.dataset.v; render(); }
     else if (a === 'logout') { await api.logout(); S.user = null; S.cart = []; render(); }
+    else if (a === 'fav') { const on = S.fav.includes(id); if (on) await api.delFav(id); else await api.addFav(id); S.fav = on ? S.fav.filter((x) => x !== id) : [...S.fav, id]; document.querySelectorAll(`[data-act=fav][data-id="${id}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!on))); toast(on ? '즐겨찾기에서 뺐어요' : '즐겨찾기에 담았어요'); if (S.tab === 'fav' && !$('#modal')) render(); }
     else if (a === 'opt') await optionSheet(id);
     else if (a === 'quick') { const m = byId[id]; await api.addCart({ menuId: m.id, name: m.name, options: [], qty: 1, unitPrice: m.price }); toast(m.name + ' 담았어요'); await load(S.tab); }
     else if (a === 'inc' || a === 'dec') { const c = S.cart.find((x) => x.id === id); const q = c.qty + (a === 'inc' ? 1 : -1); if (q < 1) await api.delCart(id); else await api.setQty(id, q); await load('cart'); }
@@ -123,7 +133,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', async (e) => {
   const f = e.target.dataset.form; if (f !== 'login' && f !== 'search') return;
   e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
-  if (f === 'search') { S.q = d.q.trim(); return run(() => load('search')); }
+  if (f === 'search') { S.q = d.q.trim(); $('#results').innerHTML = items(matches()); document.activeElement?.blur(); return; }
   try { const r = await api.login(d.id.trim(), d.pw); S.user = r.user; S.tab = 'menu'; await load('menu'); } catch (er) { $('#lerr').textContent = er.message; }
 });
+document.addEventListener('input', (e) => { if (e.target.name === 'q' && e.target.form?.dataset.form === 'search') { S.q = e.target.value.trim(); $('#results').innerHTML = items(matches()); } });
 (async () => { try { S.user = (await api.me()).user; } catch {} if (S.user) await load('menu'); else render(); })();

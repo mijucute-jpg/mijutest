@@ -22,6 +22,9 @@ const real = {
   addCart: (item) => real.req('POST', '/cart', item),
   setQty: (id, qty) => real.req('PATCH', '/cart/' + id, { qty }),
   delCart: (id) => real.req('DELETE', '/cart/' + id),
+  favs: () => real.req('GET', '/favorites'),
+  addFav: (menuId) => real.req('POST', '/favorites', { menuId }),
+  delFav: (menuId) => real.req('DELETE', '/favorites/' + menuId),
   order: (visitId) => real.req('POST', '/orders', { visitId }),
   orders: () => real.req('GET', '/orders'),
   visits: (q) => real.req('GET', '/visits' + (q ? '?q=' + encodeURIComponent(q) : '')),
@@ -63,6 +66,9 @@ const mock = {
   },
   async setQty(id, qty) { const c = store.get('cart', []); const f = c.find((x) => x.id === id); if (f) f.qty = qty; store.set('cart', c); return wait({}); },
   async delCart(id) { store.set('cart', store.get('cart', []).filter((x) => x.id !== id)); return wait({}); },
+  favs: async () => wait(store.get('favs', [])),
+  async addFav(id) { const f = store.get('favs', []); if (!f.includes(id)) f.push(id); store.set('favs', f); return wait({}); },
+  async delFav(id) { store.set('favs', store.get('favs', []).filter((x) => x !== id)); return wait({}); },
   async order(visitId) {
     const c = store.get('cart', []); if (!c.length) throw new Error('장바구니가 비었습니다.');
     const o = store.get('orders', []);

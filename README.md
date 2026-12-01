@@ -15,9 +15,14 @@
 | POST | /api/cart | `{menuId,name,options,qty,unitPrice}` | `{}` |
 | PATCH | /api/cart/:id | `{qty}` | `{}` |
 | DELETE | /api/cart/:id | - | `{}` |
+| GET | /api/favorites | - | `[menuId, ...]` (즐겨찾기한 메뉴 id 목록) |
+| POST | /api/favorites | `{menuId}` | `{}` |
+| DELETE | /api/favorites/:menuId | - | `{}` |
 | POST | /api/orders | `{visitId}` | `{orderNo}` |
 | GET | /api/orders | - | `[{no,at,items,visit,total}]` |
 | GET | /api/visits?q= | - | `[{id,manager,company,visitor}]` |
 | POST | /api/visits | `{manager,company,visitor}` | `{}` |
 
 주의: 가격은 서버가 프로시저/DB 기준으로 다시 계산해야 한다 (화면이 보낸 `unitPrice` 를 믿지 말 것).
+
+검색 화면은 전체 메뉴를 한 번 받아 두고 화면에서 바로 걸러 보여준다(입력할 때마다 즉시 반영). 서버의 `?q=` 검색은 사용하지 않는다.
