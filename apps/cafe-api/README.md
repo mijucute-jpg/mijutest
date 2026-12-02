@@ -1,6 +1,6 @@
 # Cafe API (ASP.NET Core, .NET 10)
 
-기존 COM+ 를 대체하는 범용 저장 프로시저 호출 API. **아직 빌드 검증 전**이므로 처음 빌드할 때 오류가 나면 메시지를 알려 주세요.
+기존 COM+ 를 대체하는 저장 프로시저 호출 API. 구조를 바꾼 직후에는 처음 빌드할 때 오류가 나면 메시지를 알려 주세요.
 
 ## 동작 규칙
 - 화면은 프로시저 이름을 모른다. 화면별 API 만 호출하고, 프로시저 이름과 파라미터 순서는 서버 코드(`Endpoints.cs`)에만 있다.
@@ -15,11 +15,17 @@
 - 로그인 5회 실패 시 5분 잠금, 쿠키 세션(12시간)
 - 같은 사용자의 주문이 동시에 두 번 처리되지 않는다 (처리 중이면 409)
 
-## 빌드 (인터넷이 되는 PC, .NET SDK 10 필요)
+## 구조 (모노레포)
+- `apps/cafe-api` : 카페 전용 API (`Endpoints.cs` 에 화면별 API 와 프로시저 연결)
+- `packages/shared-dotnet` : 카페/업무용이 함께 쓰는 공통 코드 (프로시저 실행, 로그인·세션, 오류 처리, 접속 문자열 암호화)
+- `apps/cafe-web` : 카페 화면 (HTML/JS)
+
+## 빌드·반영 (인터넷이 되는 PC, .NET SDK 10 필요)
+관리자 명령 프롬프트에서 스크립트 하나로 반영한다. (소스 받기, IIS 중지, 게시, 화면 복사, IIS 시작, 연결 확인)
 ```
-cd api
-dotnet publish -c Release -o D:\new_web\server\api
+D:\new_web\server\repo\deploy\deploy-cafe.cmd
 ```
+직접 하려면: `dotnet publish apps\cafe-api -c Release -o D:\new_web\server\api` 후 `apps\cafe-web` 의 파일을 `D:\new_web\web` 에 복사.
 
 ## 설정
 `D:\new_web\server\api\appsettings.Production.json` 을 새로 만들어 실제 값을 넣는다 (Git 에 올리지 않는 파일).
@@ -30,6 +36,12 @@ dotnet publish -c Release -o D:\new_web\server\api
 }
 ```
 HTTPS 로 운영하게 되면 `"Auth": { "CookieSecure": true }` 를 추가한다.
+
+### 로그인 유지 (선택)
+앱이 재시작돼도 로그인이 풀리지 않게 쿠키 암호화 키를 폴더에 저장한다. 앱 풀 계정(`IIS AppPool\cafe`)에 이 폴더의 수정 권한이 필요하다.
+```json
+{ "DataProtection": { "KeysDir": "D:\\new_web\\server\\keys" } }
+```
 
 ### DB 접속 문자열 암호화 (권장)
 비밀번호가 평문으로 파일에 남지 않게, 이 서버에서만 풀 수 있게 암호화(DPAPI, 서버 PC 한정)해서 넣는다.

@@ -1,31 +1,24 @@
-# Tempus 1987 주문 화면 (HTML 먼저)
+# 사내 웹사이트 (카페 주문 / 업무용)
 
-- 열기: `index.html` 을 브라우저로 열거나 `python3 -m http.server` 후 접속. 서버 없이 가짜 데이터로 동작 (테스트 로그인: 아무 사번 / 비밀번호 1234).
-- 서버 붙이기: `api.js` 맨 위 `CONFIG.MOCK = false`, `BASE` 를 API 주소로. 화면은 `api` 객체만 호출하므로 `app.js` 는 수정할 필요가 없다.
+```
+apps/
+  cafe-api/       카페 API (ASP.NET Core, .NET 10)   → 상세: apps/cafe-api/README.md
+  cafe-web/       카페 화면 (HTML/JS, 서버 없이 index.html 을 열면 가짜 데이터로 동작)
+packages/
+  shared-dotnet/  공통 코드 (프로시저 실행, 로그인·세션, 오류 처리, 접속 문자열 암호화)
+sql/              새로 만든 프로시저 (즐겨찾기, 주문내역, 인기메뉴, 전체메뉴)
+deploy/           배포 스크립트 (deploy-cafe.cmd)
+```
 
-## 서버가 만들어야 할 API (JSON, 로그인 쿠키 사용)
-| 메서드 | 경로 | 요청 | 응답 |
-|---|---|---|---|
-| GET | /api/me | - | `{user:{id,name}\|null}` |
-| POST | /api/login | `{id,pw}` | `{user}` (실패 시 401 + `{message}`) |
-| POST | /api/logout | - | `{}` |
-| GET | /api/menu 또는 /api/menu?q=검색어 | - | `[{id,name,price,popular,category,tone,iced}]` (category: 커피/라떼/에이드·티/스무디, tone: 음료 색 #rrggbb, iced: 차가운 음료 여부. 없으면 기본 갈색) |
-| GET | /api/menu/:id/options | - | `[{name,type:'radio'\|'check',items:[{label,price}]}]` |
-| GET | /api/cart | - | `[{id,menuId,name,options:[],qty,unitPrice}]` |
-| POST | /api/cart | `{menuId,name,options,qty,unitPrice}` | `{}` |
-| PATCH | /api/cart/:id | `{qty}` | `{}` |
-| DELETE | /api/cart/:id | - | `{}` |
-| GET | /api/favorites | - | `[menuId, ...]` (즐겨찾기한 메뉴 id 목록) |
-| POST | /api/favorites | `{menuId}` | `{}` |
-| DELETE | /api/favorites/:menuId | - | `{}` |
-| POST | /api/orders | `{visitId}` | `{orderNo}` |
-| GET | /api/orders | - | `[{no,at,items,visit,total}]` |
-| GET | /api/visits?q= | - | `[{id,manager,company,visitor}]` |
-| POST | /api/visits | `{manager,company,visitor}` | `{}` |
+업무용(`apps/work-api`, `apps/work-web`)은 같은 틀로 이후에 추가한다. 로그인·세션·프로시저 실행은 `packages/shared-dotnet` 을 함께 쓴다.
 
-주의: 가격은 서버가 프로시저/DB 기준으로 다시 계산해야 한다 (화면이 보낸 `unitPrice` 를 믿지 말 것).
+## 핵심 규칙
+- 화면은 프로시저 이름을 모른다. 화면별 API 만 호출하고, 프로시저 이름과 파라미터는 서버 코드에만 있다.
+- 사번은 항상 서버가 로그인한 사용자 값으로 넣는다.
+- DB 접속 문자열은 Git 에 올리지 않고, 서버에서 암호화해서 쓴다 (`apps/cafe-api/README.md` 참고).
 
-검색 화면은 전체 메뉴를 한 번 받아 두고 화면에서 바로 걸러 보여준다(입력할 때마다 즉시 반영). 서버의 `?q=` 검색은 사용하지 않는다.
+## 서버 반영
+관리자 명령 프롬프트에서 `D:\new_web\server\repo\deploy\deploy-cafe.cmd` 를 실행한다.
 
-## 서버 (api/, sql/)
-실제 DB 연결용 범용 프로시저 호출 API 는 `api/README.md`, 새로 만들 프로시저(로그인 템플릿, 즐겨찾기)는 `sql/` 참고.
+## 화면만 미리 보기
+`apps/cafe-web/index.html` 을 브라우저로 연다. 테스트 로그인: 아무 사번 / 비밀번호 1234.
