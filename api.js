@@ -17,9 +17,16 @@ const real = {
   me: () => real.req('GET', '/me'),
   login: (id, pw) => real.req('POST', '/login', { id, pw }),
   logout: () => real.req('POST', '/logout'),
-  // 기존 프로시저: 인기메뉴 CAFE401101AP_R10, 전체메뉴(검색) CAFE401201AP_R10. 1열=코드, 2열=이름
+  // 인기메뉴(첫 화면) CAFE401701AP_R10 (없으면 기존 CAFE401101AP_R10), 전체메뉴(검색) CAFE401201AP_R10. 1열=코드, 2열=이름
   async menu(q, popular) {
-    const r = await real.req('POST', '/sp/' + (popular ? 'CAFE401101AP_R10' : 'CAFE401201AP_R10'), []);
+    let r;
+    if (popular) {
+      // 첫 화면: 최근 90일 판매순 상위 12개(새 프로시저, sql/04_popular_menu.sql). 아직 만들기 전이면 기존 인기메뉴를 쓴다.
+      try { r = await real.req('POST', '/sp/CAFE401701AP_R10', []); }
+      catch { r = await real.req('POST', '/sp/CAFE401101AP_R10', []); }
+    } else {
+      r = await real.req('POST', '/sp/CAFE401201AP_R10', []);
+    }
     const list = r.rows.map((row) => {
       const v = Object.values(row);
       return { id: String(v[0] ?? '').trim(), name: String(v[1] ?? '').trim(), price: 0, popular: !!popular, category: '', tone: '#4a2c20', iced: /아이스|ice/i.test(String(v[1] ?? '')) };
