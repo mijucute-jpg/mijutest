@@ -1,6 +1,6 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const won = (n) => Number(n).toLocaleString('ko-KR') + '원';
+const won = (n) => (Number(n) ? Number(n).toLocaleString('ko-KR') + '원' : '');
 const CATS = ['전체', '커피', '라떼', '에이드·티', '스무디'];
 const S = { fav: [], user: null, tab: 'menu', cat: '전체', menu: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
 const byId = {}; let uid = 0, toastT;
@@ -123,11 +123,11 @@ document.addEventListener('click', (e) => {
     else if (a === 'fav') { const on = S.fav.includes(sid); if (on) await api.delFav(sid); else await api.addFav(sid); S.fav = on ? S.fav.filter((x) => x !== sid) : [...S.fav, sid]; document.querySelectorAll(`[data-act=fav][data-id="${sid}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!on))); toast(on ? '즐겨찾기에서 뺐어요' : '즐겨찾기에 담았어요'); if (S.tab === 'fav' && !$('#modal')) render(); }
     else if (a === 'opt') await optionSheet(sid);
     else if (a === 'quick') { const m = byId[sid]; await api.addCart({ menuId: m.id, name: m.name, options: [], qty: 1, unitPrice: m.price }); toast(m.name + ' 담았어요'); await load(S.tab); }
-    else if (a === 'inc' || a === 'dec') { const c = S.cart.find((x) => x.id === id); const q = c.qty + (a === 'inc' ? 1 : -1); if (q < 1) await api.delCart(id); else await api.setQty(id, q); await load('cart'); }
-    else if (a === 'del') { await api.delCart(id); await load('cart'); }
+    else if (a === 'inc' || a === 'dec') { const c = S.cart.find((x) => String(x.id) === sid); const q = c.qty + (a === 'inc' ? 1 : -1); if (q > 20) return; if (q < 1) await api.delCart(sid); else await api.setQty(sid, q); await load('cart'); }
+    else if (a === 'del') { await api.delCart(sid); await load('cart'); }
     else if (a === 'visits') await visitSheet();
-    else if (a === 'pick') { S.visitId = id; S.visitLabel = el.dataset.label; closeModal(); render(); }
-    else if (a === 'order') { const r = await api.order(S.visitId); S.visitId = null; S.visitLabel = ''; toast('주문했어요 (' + r.orderNo + ')'); await load('orders'); }
+    else if (a === 'pick') { S.visitId = sid; S.visitLabel = el.dataset.label; closeModal(); render(); }
+    else if (a === 'order') { if (!CONFIG.MOCK && !confirm('주문 즉시 결제됩니다.\n주문하시겠습니까?')) return; const r = await api.order(S.visitId); S.visitId = null; S.visitLabel = ''; toast('주문했어요 (' + r.orderNo + ')'); await load('orders'); }
   });
 });
 document.addEventListener('submit', async (e) => {

@@ -90,9 +90,9 @@ public sealed class SpExecutor
                     if (loginUserId is null) throw new SpException("로그인이 필요합니다.", 401);
                     value = loginUserId;
                 }
-                else if (arr is not null && i < arr.Count)
+                else if (arr is not null && i < arr.Count && arr[i].ValueKind != JsonValueKind.Null)
                 {
-                    value = ToParam(arr[i], m);
+                    value = ToParam(arr[i], m); // 배열의 null 은 "보내지 않음"(프로시저 기본값 사용)으로 본다
                 }
                 else if (args is { ValueKind: JsonValueKind.Object } obj && TryGet(obj, m.Name, out var el))
                 {

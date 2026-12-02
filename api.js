@@ -26,18 +26,67 @@ const real = {
     });
     return q ? list.filter((m) => m.name.includes(q)) : list;
   },
-  options: (menuId) => real.req('GET', '/menu/' + menuId + '/options'),
-  cart: async () => [], // 연결 전: 기존 장바구니 조회 프로시저(cafe_order.asp)를 받으면 연결한다
-  addCart: (item) => real.req('POST', '/cart', item),
-  setQty: (id, qty) => real.req('PATCH', '/cart/' + id, { qty }),
-  delCart: (id) => real.req('DELETE', '/cart/' + id),
-  favs: async () => [], // 연결 전: 즐겨찾기 테이블/프로시저 준비 후 연결한다
-  addFav: (menuId) => real.req('POST', '/favorites', { menuId }),
-  delFav: (menuId) => real.req('DELETE', '/favorites/' + menuId),
-  order: (visitId) => real.req('POST', '/orders', { visitId }),
-  orders: () => real.req('GET', '/orders'),
-  visits: (q) => real.req('GET', '/visits' + (q ? '?q=' + encodeURIComponent(q) : '')),
-  addVisit: (v) => real.req('POST', '/visits', v),
+  // ---- 장바구니: 기존 프로시저를 그대로 사용한다 (사번은 서버가 로그인한 사용자로 채운다) ----
+  //  조회 CAFE401301AP_R10, 담기 CAFE401101AP_A10, 수량변경 CAFE401301AP_U10, 삭제 CAFE401301AP_D10
+  async cart() {
+    const r = await real.req('POST', '/sp/CAFE401301AP_R10', ['']);
+    return r.rows.map((row) => {
+      const g = (k) => String(row[k] ?? '').trim();
+      const raw = [1, 2, 3, 4, 5].map((n) => g('opt' + n) || '0');
+      return {
+        id: [g('item_cd'), ...raw].join('|'), // 메뉴코드|옵션1~5 로 한 줄을 구분한다
+        menuId: g('item_cd'), name: g('item_nm'), qty: Number(g('qty')) || 1, unitPrice: 0,
+        options: [1, 2, 3, 4, 5].map((n) => g('opt_cdnm' + n)).filter((x) => x && x !== '0'),
+      };
+    });
+  },
+  async addCart(it) {
+    const flags = OPTION_NAMES.map((n) => (it.options.includes(n) ? '1' : '0'));
+    const r = await real.req('POST', '/sp/CAFE401101AP_A10', ['', String(it.menuId), ...flags, '0']);
+    real.check(r);
+  },
+  async setQty(id, qty) {
+    const [item, ...o] = id.split('|');
+    real.check(await real.req('POST', '/sp/CAFE401301AP_U10', ['', item, ...o, String(qty)]));
+  },
+  async delCart(id) {
+    const [item, ...o] = id.split('|');
+    real.check(await real.req('POST', '/sp/CAFE401301AP_D10', ['', item, ...o]));
+  },
+  // 프로시저 결과의 첫 행: 1열=오류번호(0 이면 성공), 2열=메시지
+  check(r) {
+    const v = Object.values(r.rows[0] ?? {});
+    if (!v.length || Number(v[0]) !== 0) throw new Error(String(v[1] ?? '처리하지 못했습니다.'));
+    return v;
+  },
+  options: async () => OPTIONS_REAL,
+  favs: async () => [], // 연결 전: 즐겨찾기는 기존 시스템에 없어 DB 테이블/프로시저를 새로 만들어야 한다
+  async addFav() { throw new Error('즐겨찾기는 아직 준비 중입니다.'); },
+  async delFav() { throw new Error('즐겨찾기는 아직 준비 중입니다.'); },
+  // 주문: 주문번호 발급(CAFE401301AP_C10) 후 장바구니 각 줄을 CAFE401301AP_A10 으로 저장한다
+  async order(visitId) {
+    const lines = await real.cart();
+    if (!lines.length) throw new Error('장바구니가 비었습니다.');
+    const head = real.check(await real.req('POST', '/sp/CAFE401301AP_C10', ['', String(visitId || '0')]));
+    const billNo = String(head[2] ?? '').trim();
+    if (!billNo) throw new Error('주문번호를 받지 못했습니다.');
+    for (const l of lines) {
+      const [item, ...o] = l.id.split('|');
+      real.check(await real.req('POST', '/sp/CAFE401301AP_A10', [null, null, billNo, item, ...o, String(l.qty)]));
+    }
+    return { orderNo: billNo };
+  },
+  orders: async () => [], // 연결 전: 주문내역 조회 프로시저를 알려 주면 연결한다
+  // 방문록: CAFE401301AP_R20 (visit_sq, visit_dt, visit_obj, visit_nm, emp_kname, vend_nm, cnt, cafe_cnt)
+  async visits(q) {
+    const r = await real.req('POST', '/sp/CAFE401301AP_R20', []);
+    const list = r.rows.map((row) => ({
+      id: String(row.visit_sq ?? '').trim(), manager: String(row.emp_kname ?? '').trim(),
+      company: String(row.vend_nm ?? '').trim(), visitor: String(row.visit_nm ?? '').trim(),
+    }));
+    return q ? list.filter((v) => (v.company + v.visitor + v.manager).includes(q)) : list;
+  },
+  async addVisit() { throw new Error('방문록 등록은 아직 연결되지 않았습니다.'); },
 };
 
 /* ---- 서버 없이 화면을 확인하기 위한 가짜 데이터 ---- */
@@ -47,6 +96,8 @@ const MENUS = [
   ['아메리카노L', 2000, 1, '커피', '#4a2c20', 0], ['아이스바닐라라떼', 3500, 1, '라떼', '#d6b48a', 1], ['유자차', 3000, 1, '에이드·티', '#e8b83d', 0],
   ['카푸치노', 3000, 0, '라떼', '#a9744f', 0], ['녹차라떼', 3500, 0, '라떼', '#8fae6b', 1], ['딸기스무디', 4000, 0, '스무디', '#e9677f', 1],
 ].map((m, i) => ({ id: String(i + 1), name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
+const OPTION_NAMES = ['샷추가', '시럽추가', '휘핑추가', '사이즈업']; // 기존 화면의 옵션1~4 (옵션5는 사용 안 함)
+const OPTIONS_REAL = [{ name: '옵션', type: 'check', items: OPTION_NAMES.map((label) => ({ label, price: 0 })) }];
 const OPTIONS = [
   { name: '사이즈', type: 'radio', items: [{ label: '기본', price: 0 }, { label: '라지', price: 500 }] },
   { name: '추가', type: 'check', items: [{ label: '샷 추가', price: 500 }, { label: '시럽 추가', price: 0 }] },
@@ -70,18 +121,18 @@ const mock = {
     const c = store.get('cart', []);
     const key = it.menuId + '|' + it.options.join(',');
     const f = c.find((x) => x.menuId + '|' + x.options.join(',') === key);
-    if (f) f.qty += it.qty; else c.push({ ...it, id: Date.now() + Math.floor(Math.random() * 999) });
+    if (f) f.qty += it.qty; else c.push({ ...it, id: String(Date.now() + Math.floor(Math.random() * 999)) });
     store.set('cart', c); return wait({});
   },
-  async setQty(id, qty) { const c = store.get('cart', []); const f = c.find((x) => x.id === id); if (f) f.qty = qty; store.set('cart', c); return wait({}); },
-  async delCart(id) { store.set('cart', store.get('cart', []).filter((x) => x.id !== id)); return wait({}); },
+  async setQty(id, qty) { const c = store.get('cart', []); const f = c.find((x) => String(x.id) === String(id)); if (f) f.qty = qty; store.set('cart', c); return wait({}); },
+  async delCart(id) { store.set('cart', store.get('cart', []).filter((x) => String(x.id) !== String(id))); return wait({}); },
   favs: async () => wait(store.get('favs', [])),
   async addFav(id) { const f = store.get('favs', []); if (!f.includes(id)) f.push(id); store.set('favs', f); return wait({}); },
   async delFav(id) { store.set('favs', store.get('favs', []).filter((x) => x !== id)); return wait({}); },
   async order(visitId) {
     const c = store.get('cart', []); if (!c.length) throw new Error('장바구니가 비었습니다.');
     const o = store.get('orders', []);
-    const v = store.get('visits', VISITS).find((x) => x.id === visitId);
+    const v = store.get('visits', VISITS).find((x) => String(x.id) === String(visitId));
     o.unshift({ no: 'A' + String(o.length + 1).padStart(4, '0'), at: new Date().toLocaleString('ko-KR'), items: c, visit: v || null, total: c.reduce((s, x) => s + x.unitPrice * x.qty, 0) });
     store.set('orders', o); store.set('cart', []); return wait({ orderNo: o[0].no });
   },
