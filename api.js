@@ -41,7 +41,7 @@ const real = {
       const r = await real.req('POST', '/sp/CAFE401801AP_R10', []);
       return r.rows.map((row) => ({
         id: String(row.item_cd ?? '').trim(), name: String(row.item_nm ?? '').trim(),
-        price: Number(row.uprice) || 0, category: String(row.item_group ?? '').trim() || '기타',
+        price: Number(row.uprice) || 0, category: groupName(String(row.item_group ?? '').trim()) || '기타',
         popular: false, tone: '#4a2c20', iced: /아이스|ice/i.test(String(row.item_nm ?? '')),
       })).filter((m) => m.id && !m.name.startsWith('└'));
     } catch {
@@ -137,6 +137,11 @@ const MENUS = [
   ['카푸치노', 3000, 0, '라떼', '#a9744f', 0], ['녹차라떼', 3500, 0, '라떼', '#8fae6b', 1], ['딸기스무디', 4000, 0, '스무디', '#e9677f', 1],
 ].map((m, i) => ({ id: String(i + 1), name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
 const fmtDt = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
+// 분류 코드(ITEM_GROUP) → 한글 이름. 목록에 없는 코드는 코드 그대로 보여 준다.
+const GROUP_NAMES = {
+  // 예) C001: '커피',
+};
+const groupName = (g) => GROUP_NAMES[g] || g;
 // 메뉴 이름으로 분류한다. (DB 에 분류 컬럼이 없어서 임시로 사용. 분류 컬럼을 알게 되면 그 값으로 바꾼다.)
 const categoryOf = (n) =>
   /스무디|프라페|쉐이크|요거트/.test(n) ? '스무디'
