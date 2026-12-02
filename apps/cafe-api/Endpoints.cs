@@ -209,7 +209,9 @@ public static class CafeEndpoints
                 Check(await Rows(sp, "CAFE402001AP_A10", uid, ct, uid, item));
                 reserved = true;
 
-                var head = Check(await Rows(sp, "CAFE401301AP_C10", uid, ct, uid, "0"));
+                // 두 번째 파라미터(visit_no)에 조찬커피 구분값(기본 4)을 넘겨 ac852m 에 저장한다.
+                var visitNo = cfg["Breakfast:VisitNo"] is { Length: > 0 } v && v.All(char.IsAsciiDigit) ? v : "4";
+                var head = Check(await Rows(sp, "CAFE401301AP_C10", uid, ct, uid, visitNo));
                 var billNo = head.Count > 2 ? head[2]?.ToString()?.Trim() ?? "" : "";
                 if (billNo.Length == 0) throw new SpException("주문번호를 받지 못했습니다.");
 
