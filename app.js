@@ -137,4 +137,11 @@ document.addEventListener('submit', async (e) => {
   try { const r = await api.login(d.id.trim(), d.pw); S.user = r.user; S.tab = 'menu'; await load('menu'); } catch (er) { $('#lerr').textContent = er.message; }
 });
 document.addEventListener('input', (e) => { if (e.target.name === 'q' && e.target.form?.dataset.form === 'search') { S.q = e.target.value.trim(); $('#results').innerHTML = items(matches()); } });
-(async () => { try { S.user = (await api.me()).user; } catch {} if (S.user) await load('menu'); else render(); })();
+function showError(er) {
+  $('#app').innerHTML = `<div class="login"><div class="hd"><span class="mark">Tempus 1987</span><p>사내 카페 주문</p></div><div class="err" role="alert">${esc(er.message || '화면을 불러오지 못했습니다.')}</div><button class="btn wide" data-act="logout">로그아웃</button></div>`;
+}
+(async () => {
+  try { S.user = (await api.me()).user; } catch {}
+  if (!S.user) { render(); return; }
+  try { await load('menu'); } catch (er) { showError(er); }
+})();
