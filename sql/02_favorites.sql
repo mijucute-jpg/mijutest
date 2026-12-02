@@ -6,6 +6,14 @@
  *  - 메뉴 코드(@v_item_cd)는 기존 메뉴 코드(item_cd)와 같은 값을 씁니다.
  *----------------------------------------------------------------------*/
 
+/* 안전장치: 같은 이름의 프로시저가 이미 있으면 아무것도 만들지 않고 중단한다. (기존 것을 덮어쓰지 않는다) */
+IF OBJECT_ID('dbo.CAFE401601AP_R10') IS NOT NULL OR OBJECT_ID('dbo.CAFE401601AP_A10') IS NOT NULL OR OBJECT_ID('dbo.CAFE401601AP_D10') IS NOT NULL
+BEGIN
+    RAISERROR('같은 이름의 프로시저가 이미 있어 중단합니다. 기존 프로시저를 확인한 뒤 이름을 바꿔서 다시 실행하세요.', 16, 1);
+    SET NOEXEC ON;
+END
+GO
+
 IF OBJECT_ID('dbo.CAFE_FAVORITE') IS NULL
 CREATE TABLE dbo.CAFE_FAVORITE (
     emp_no   varchar(07) NOT NULL,                       -- 사번
@@ -16,9 +24,7 @@ CREATE TABLE dbo.CAFE_FAVORITE (
 GO
 
 /* 1) 즐겨찾기 조회: 메뉴 코드 목록 (이름은 화면이 전체 메뉴와 맞춰서 보여 준다) */
-IF OBJECT_ID('dbo.CAFE401401AP_R10') IS NOT NULL DROP PROCEDURE dbo.CAFE401401AP_R10;
-GO
-CREATE PROCEDURE dbo.CAFE401401AP_R10
+CREATE PROCEDURE dbo.CAFE401601AP_R10
       @v_id       varchar(07)
 AS
     SET NOCOUNT ON
@@ -29,9 +35,7 @@ AS
 GO
 
 /* 2) 즐겨찾기 등록 */
-IF OBJECT_ID('dbo.CAFE401401AP_A10') IS NOT NULL DROP PROCEDURE dbo.CAFE401401AP_A10;
-GO
-CREATE PROCEDURE dbo.CAFE401401AP_A10
+CREATE PROCEDURE dbo.CAFE401601AP_A10
       @v_id       varchar(07)
     , @v_item_cd  varchar(20)
 AS
@@ -56,9 +60,7 @@ AS
 GO
 
 /* 3) 즐겨찾기 삭제 */
-IF OBJECT_ID('dbo.CAFE401401AP_D10') IS NOT NULL DROP PROCEDURE dbo.CAFE401401AP_D10;
-GO
-CREATE PROCEDURE dbo.CAFE401401AP_D10
+CREATE PROCEDURE dbo.CAFE401601AP_D10
       @v_id       varchar(07)
     , @v_item_cd  varchar(20)
 AS
@@ -73,7 +75,10 @@ AS
 GO
 
 /* 웹 접속 계정에 실행 권한이 필요하면 (계정명은 실제 이름으로) 아래를 실행하세요.
-   GRANT EXECUTE ON dbo.CAFE401401AP_R10 TO [웹전용계정];
-   GRANT EXECUTE ON dbo.CAFE401401AP_A10 TO [웹전용계정];
-   GRANT EXECUTE ON dbo.CAFE401401AP_D10 TO [웹전용계정];
+   GRANT EXECUTE ON dbo.CAFE401601AP_R10 TO [웹전용계정];
+   GRANT EXECUTE ON dbo.CAFE401601AP_A10 TO [웹전용계정];
+   GRANT EXECUTE ON dbo.CAFE401601AP_D10 TO [웹전용계정];
 */
+
+SET NOEXEC OFF;
+GO

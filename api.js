@@ -60,13 +60,13 @@ const real = {
     return v;
   },
   options: async () => OPTIONS_REAL,
-  // 즐겨찾기(새로 만든 프로시저, sql/02_favorites.sql): 조회 CAFE401401AP_R10, 등록 A10, 삭제 D10
+  // 즐겨찾기(새로 만든 프로시저, sql/02_favorites.sql): 조회 CAFE401601AP_R10, 등록 A10, 삭제 D10
   async favs() {
-    const r = await real.req('POST', '/sp/CAFE401401AP_R10', ['']);
+    const r = await real.req('POST', '/sp/CAFE401601AP_R10', ['']);
     return r.rows.map((row) => String(Object.values(row)[0] ?? '').trim()).filter(Boolean);
   },
-  async addFav(id) { real.check(await real.req('POST', '/sp/CAFE401401AP_A10', ['', String(id)])); },
-  async delFav(id) { real.check(await real.req('POST', '/sp/CAFE401401AP_D10', ['', String(id)])); },
+  async addFav(id) { real.check(await real.req('POST', '/sp/CAFE401601AP_A10', ['', String(id)])); },
+  async delFav(id) { real.check(await real.req('POST', '/sp/CAFE401601AP_D10', ['', String(id)])); },
   // 주문: 주문번호 발급(CAFE401301AP_C10) 후 장바구니 각 줄을 CAFE401301AP_A10 으로 저장한다
   async order(visitId) {
     const lines = await real.cart();

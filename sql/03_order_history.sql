@@ -6,7 +6,12 @@
  *  - 메뉴 이름 컬럼이 item_nm 이 아니면 'Invalid column name' 오류가 납니다.
  *    그 경우 아래 m.item_nm 을 실제 컬럼명으로 바꿔서 다시 실행하세요.
  *----------------------------------------------------------------------*/
-IF OBJECT_ID('dbo.CAFE401501AP_R10') IS NOT NULL DROP PROCEDURE dbo.CAFE401501AP_R10;
+/* 안전장치: 같은 이름의 프로시저가 이미 있으면 아무것도 만들지 않고 중단한다. (기존 것을 덮어쓰지 않는다) */
+IF OBJECT_ID('dbo.CAFE401501AP_R10') IS NOT NULL
+BEGIN
+    RAISERROR('같은 이름의 프로시저가 이미 있어 중단합니다. 기존 프로시저를 확인한 뒤 이름을 바꿔서 다시 실행하세요.', 16, 1);
+    SET NOEXEC ON;
+END
 GO
 CREATE PROCEDURE dbo.CAFE401501AP_R10
       @v_id       varchar(07)
@@ -35,3 +40,6 @@ GO
 /* 웹 접속 계정에 실행 권한이 필요하면 (계정명은 실제 이름으로)
    GRANT EXECUTE ON dbo.CAFE401501AP_R10 TO [웹전용계정];
 */
+
+SET NOEXEC OFF;
+GO
