@@ -56,7 +56,7 @@ dotnet CafeApi.dll protect "Server=서버주소;Database=DB이름;User Id=웹전
 - 암호화한 PC 에서만 풀린다 (서버를 옮기면 다시 암호화).
 - 설정 파일 접근 권한 줄이기 (관리자와 앱 풀 계정만):
   ```
-  icacls D:\new_web\server\api\appsettings.Production.json /inheritance:r /grant "Administrators:F" "IIS AppPool\\cafe:R"
+  icacls D:\new_web\server\api\appsettings.Production.json /inheritance:r /grant "Administrators:F" "IIS AppPool\cafe:R"
   ```
 - 대안: 서버 환경변수 `ConnectionStrings__Db` 에 넣어도 된다 (파일에는 남지 않는다).
 
