@@ -1,6 +1,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const won = (n) => (Number(n) ? Number(n).toLocaleString('ko-KR') + '원' : '');
+const SHOW_PRICE = false; // true 로 바꾸면 화면에 금액을 다시 보여 준다
+const won = (n) => (SHOW_PRICE && Number(n) ? Number(n).toLocaleString('ko-KR') + '원' : '');
 const S = { fav: [], user: null, tab: 'menu', cat: '전체', menu: [], all: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
 const byId = {}; let uid = 0, toastT;
 
@@ -29,7 +30,7 @@ const cartSum = () => S.cart.reduce((s, x) => s + x.unitPrice * x.qty, 0);
 const heart = (id) => `<button class="fav" data-act="fav" data-id="${id}" aria-pressed="${S.fav.includes(id)}" aria-label="즐겨찾기">${ico('fav')}</button>`;
 function items(list) {
   if (!list.length) return `<div class="empty"><b>찾는 메뉴가 없어요</b>다른 이름으로 검색해 보세요.</div>`;
-  return `<div class="grid">${list.map((m) => { byId[m.id] = m; return `<div class="item" style="--tone:${esc(m.tone || '#4a2c20')}"><button class="tile" data-act="opt" data-id="${m.id}" aria-label="${esc(m.name)} 옵션 선택">${cup(m.tone, m.iced)}</button>${m.popular ? '<span class="pop">인기</span>' : ''}${heart(m.id)}<button class="plus" data-act="quick" data-id="${m.id}" aria-label="${esc(m.name)} 바로 담기">${ico('plus')}</button><div class="nm">${esc(m.name)}</div><div class="pr">${m.price ? won(m.price) : ''}</div></div>`; }).join('')}</div>`;
+  return `<div class="grid">${list.map((m) => { byId[m.id] = m; return `<div class="item" style="--tone:${esc(m.tone || '#4a2c20')}"><button class="tile" data-act="opt" data-id="${m.id}" aria-label="${esc(m.name)} 옵션 선택">${cup(m.tone, m.iced)}</button>${m.popular ? '<span class="pop">인기</span>' : ''}${heart(m.id)}<button class="plus" data-act="quick" data-id="${m.id}" aria-label="${esc(m.name)} 바로 담기">${ico('plus')}</button><div class="nm">${esc(m.name)}</div>${SHOW_PRICE && m.price ? `<div class="pr">${won(m.price)}</div>` : ''}</div>`; }).join('')}</div>`;
 }
 function empty(t, d, btn) { return `<div class="empty"><b>${t}</b>${d}${btn ? `<br><button class="btn" data-act="tab" data-v="menu">${btn}</button>` : ''}</div>`; }
 
@@ -51,20 +52,20 @@ function viewFav() {
 }
 function viewCart() {
   if (!S.cart.length) return `<div class="page"><h2>장바구니</h2>${empty('장바구니가 비었어요', '마음에 드는 메뉴를 담아 보세요.', '메뉴 보러 가기')}</div>`;
-  return `<div class="page"><h2>장바구니</h2><div class="panel">${S.cart.map((x) => { const m = byId[x.menuId] || {}; return `<div class="line" style="--tone:${esc(m.tone || '#4a2c20')}"><div class="dot">${cup(m.tone, m.iced)}</div><div class="tx"><b>${esc(x.name)}</b><small>${esc(x.options.join(', ') || '기본')} · ${won(x.unitPrice)}</small><button class="link" data-act="del" data-id="${x.id}">삭제</button></div><div class="step"><button data-act="dec" data-id="${x.id}" aria-label="하나 빼기">−</button><span>${x.qty}</span><button data-act="inc" data-id="${x.id}" aria-label="하나 더하기">+</button></div></div>`; }).join('')}</div>
+  return `<div class="page"><h2>장바구니</h2><div class="panel">${S.cart.map((x) => { const m = byId[x.menuId] || {}; return `<div class="line" style="--tone:${esc(m.tone || '#4a2c20')}"><div class="dot">${cup(m.tone, m.iced)}</div><div class="tx"><b>${esc(x.name)}</b><small>${[esc(x.options.join(', ') || '기본'), won(x.unitPrice)].filter(Boolean).join(' · ')}</small><button class="link" data-act="del" data-id="${x.id}">삭제</button></div><div class="step"><button data-act="dec" data-id="${x.id}" aria-label="하나 빼기">−</button><span>${x.qty}</span><button data-act="inc" data-id="${x.id}" aria-label="하나 더하기">+</button></div></div>`; }).join('')}</div>
   <div class="visit"><div class="tx"><b>${S.visitId ? '방문록 연결됨' : '방문 손님이 있나요?'}</b><small>${S.visitId ? esc(S.visitLabel) : '방문록을 연결하면 주문에 함께 기록돼요.'}</small></div><button class="btn sub s" data-act="visits">${S.visitId ? '바꾸기' : '방문록 찾기'}</button></div>
-  <div class="bar"><div class="sum"><span>합계</span><span>${won(cartSum())}</span></div><button class="btn wide" data-act="order">${won(cartSum())} 주문하기</button></div></div>`;
+  <div class="bar">${SHOW_PRICE ? `<div class="sum"><span>합계</span><span>${won(cartSum())}</span></div>` : ''}<button class="btn wide" data-act="order">${SHOW_PRICE ? won(cartSum()) + ' ' : ''}주문하기</button></div></div>`;
 }
 function viewOrders() {
   if (!S.orders.length) return `<div class="page"><h2>주문내역</h2>${empty('아직 주문한 내역이 없어요', '첫 주문을 해 보세요.', '메뉴 보러 가기')}</div>`;
-  return `<div class="page"><h2>주문내역</h2>${S.orders.map((o) => `<article class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)}</small></header><ul>${o.items.map((x) => `<li>${esc(x.name)}${x.options.length ? ' · ' + esc(x.options.join(', ')) : ''} × ${x.qty}</li>`).join('')}</ul>${o.visit ? `<small style="color:var(--muted)">방문: ${esc(o.visit.company)} ${esc(o.visit.visitor)}</small>` : ''}<footer><span class="status">접수됨</span><b>${won(o.total)}</b></footer></article>`).join('')}</div>`;
+  return `<div class="page"><h2>주문내역</h2>${S.orders.map((o) => `<article class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)}</small></header><ul>${o.items.map((x) => `<li>${esc(x.name)}${x.options.length ? ' · ' + esc(x.options.join(', ')) : ''} × ${x.qty}</li>`).join('')}</ul>${o.visit ? `<small style="color:var(--muted)">방문: ${esc(o.visit.company)} ${esc(o.visit.visitor)}</small>` : ''}<footer><span class="status">접수됨</span>${SHOW_PRICE ? `<b>${won(o.total)}</b>` : ''}</footer></article>`).join('')}</div>`;
 }
 function view() {
   if (!S.user) return `<div class="login"><div class="hd"><span class="mark">Tempus 1987</span><p>사내 카페 주문</p></div><form data-form="login"><label>사번<input name="id" autocomplete="username" inputmode="numeric" required></label><label>비밀번호<input name="pw" type="password" autocomplete="current-password" required></label><div class="err" id="lerr" role="alert"></div><button class="btn wide">로그인</button>${CONFIG.MOCK ? '<p class="hint">테스트 화면입니다. 비밀번호는 1234</p>' : ''}</form></div>`;
   const body = { menu: viewMenu, search: viewSearch, fav: viewFav, cart: viewCart, orders: viewOrders }[S.tab]();
   const n = cartCount();
   const tab = (k, t) => `<button data-act="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${ico(k)}${t}${k === 'cart' && n ? `<span class="nb">${n}</span>` : ''}</button>`;
-  const pill = n && S.tab !== 'cart' ? `<button class="cartpill" data-act="tab" data-v="cart"><span>장바구니 ${n}개 보기</span><span>${won(cartSum())}</span></button>` : '';
+  const pill = n && S.tab !== 'cart' ? `<button class="cartpill" data-act="tab" data-v="cart"><span>장바구니 ${n}개 보기</span>${SHOW_PRICE ? `<span>${won(cartSum())}</span>` : ''}</button>` : '';
   return `<div class="app"><div class="top"><span class="mark">Tempus 1987</span><button class="ghost" data-act="logout">로그아웃</button></div>${body}</div>${pill}<nav class="tabbar" aria-label="주요 메뉴">${tab('menu', '메뉴')}${tab('search', '검색')}${tab('fav', '즐겨찾기')}${tab('cart', '장바구니')}${tab('orders', '주문내역')}</nav>`;
 }
 function render() { const y = scrollY; $('#app').innerHTML = view(); scrollTo(0, y); }
@@ -93,14 +94,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 
 async function optionSheet(id) {
   const menu = byId[id], groups = await api.options(id); let qty = 1;
-  const m = modal(`<div class="hero" style="--tone:${esc(menu.tone || '#4a2c20')}">${heart(menu.id)}${cup(menu.tone, menu.iced)}</div><h3>${esc(menu.name)}</h3><p class="base">${won(menu.price)}</p>
-  <form data-form="opt">${groups.map((g, gi) => `<fieldset class="grp" style="border:0;padding:0;margin:0 0 16px"><legend style="padding:0"><h4>${esc(g.name)}${g.type === 'check' ? ' (여러 개 선택)' : ''}</h4></legend><div class="opts">${g.items.map((it, ii) => `<label><input type="${g.type === 'check' ? 'checkbox' : 'radio'}" name="g${gi}" value="${ii}" ${g.type !== 'check' && ii === 0 ? 'checked' : ''}><span>${esc(it.label)}${it.price ? `<small>+${won(it.price)}</small>` : ''}</span></label>`).join('')}</div></fieldset>`).join('')}
+  const m = modal(`<div class="hero" style="--tone:${esc(menu.tone || '#4a2c20')}">${heart(menu.id)}${cup(menu.tone, menu.iced)}</div><h3>${esc(menu.name)}</h3>${SHOW_PRICE ? `<p class="base">${won(menu.price)}</p>` : ''}
+  <form data-form="opt">${groups.map((g, gi) => `<fieldset class="grp" style="border:0;padding:0;margin:0 0 16px"><legend style="padding:0"><h4>${esc(g.name)}${g.type === 'check' ? ' (여러 개 선택)' : ''}</h4></legend><div class="opts">${g.items.map((it, ii) => `<label><input type="${g.type === 'check' ? 'checkbox' : 'radio'}" name="g${gi}" value="${ii}" ${g.type !== 'check' && ii === 0 ? 'checked' : ''}><span>${esc(it.label)}${SHOW_PRICE && it.price ? `<small>+${won(it.price)}</small>` : ''}</span></label>`).join('')}</div></fieldset>`).join('')}
   <div class="qrow"><span>수량</span><div class="step"><button type="button" data-q="-1" aria-label="하나 빼기">−</button><span id="qv">1</span><button type="button" data-q="1" aria-label="하나 더하기">+</button></div></div>
   <button class="btn wide" id="cta"></button></form>`, menu.name);
   const form = $('form', m);
   const calc = () => { const f = new FormData(form); let unit = menu.price; const labels = [];
     groups.forEach((g, gi) => f.getAll('g' + gi).forEach((v) => { const it = g.items[+v]; unit += it.price; if (g.type === 'check' || +v) labels.push(it.label); }));
-    $('#qv', m).textContent = qty; $('#cta', m).textContent = `${won(unit * qty)} 담기`; return { unit, labels }; };
+    $('#qv', m).textContent = qty; $('#cta', m).textContent = `${SHOW_PRICE ? won(unit * qty) + ' ' : ''}담기`; return { unit, labels }; };
   form.addEventListener('input', calc);
   form.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) { qty = Math.max(1, Math.min(20, qty + +b.dataset.q)); calc(); } });
   form.addEventListener('submit', (e) => { e.preventDefault(); const { unit, labels } = calc();
