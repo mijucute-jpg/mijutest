@@ -16,13 +16,21 @@ const real = {
   me: () => real.req('GET', '/me'),
   login: (id, pw) => real.req('POST', '/login', { id, pw }),
   logout: () => real.req('POST', '/logout'),
-  menu: (q) => real.req('GET', '/menu' + (q ? '?q=' + encodeURIComponent(q) : '')),
+  // 기존 프로시저: 인기메뉴 CAFE401101AP_R10, 전체메뉴(검색) CAFE401201AP_R10. 1열=코드, 2열=이름
+  async menu(q, popular) {
+    const r = await real.req('POST', '/sp/' + (popular ? 'CAFE401101AP_R10' : 'CAFE401201AP_R10'), []);
+    const list = r.rows.map((row) => {
+      const v = Object.values(row);
+      return { id: String(v[0] ?? '').trim(), name: String(v[1] ?? '').trim(), price: 0, popular: !!popular, category: '', tone: '#4a2c20', iced: /아이스|ice/i.test(String(v[1] ?? '')) };
+    });
+    return q ? list.filter((m) => m.name.includes(q)) : list;
+  },
   options: (menuId) => real.req('GET', '/menu/' + menuId + '/options'),
-  cart: () => real.req('GET', '/cart'),
+  cart: async () => [], // 연결 전: 기존 장바구니 조회 프로시저(cafe_order.asp)를 받으면 연결한다
   addCart: (item) => real.req('POST', '/cart', item),
   setQty: (id, qty) => real.req('PATCH', '/cart/' + id, { qty }),
   delCart: (id) => real.req('DELETE', '/cart/' + id),
-  favs: () => real.req('GET', '/favorites'),
+  favs: async () => [], // 연결 전: 즐겨찾기 테이블/프로시저 준비 후 연결한다
   addFav: (menuId) => real.req('POST', '/favorites', { menuId }),
   delFav: (menuId) => real.req('DELETE', '/favorites/' + menuId),
   order: (visitId) => real.req('POST', '/orders', { visitId }),
@@ -37,7 +45,7 @@ const MENUS = [
   ['아이스라떼', 3000, 1, '라떼', '#b98b66', 1], ['카페라떼', 3000, 1, '라떼', '#b98b66', 0], ['자몽에이드', 3500, 1, '에이드·티', '#f08a7b', 1],
   ['아메리카노L', 2000, 1, '커피', '#4a2c20', 0], ['아이스바닐라라떼', 3500, 1, '라떼', '#d6b48a', 1], ['유자차', 3000, 1, '에이드·티', '#e8b83d', 0],
   ['카푸치노', 3000, 0, '라떼', '#a9744f', 0], ['녹차라떼', 3500, 0, '라떼', '#8fae6b', 1], ['딸기스무디', 4000, 0, '스무디', '#e9677f', 1],
-].map((m, i) => ({ id: i + 1, name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
+].map((m, i) => ({ id: String(i + 1), name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
 const OPTIONS = [
   { name: '사이즈', type: 'radio', items: [{ label: '기본', price: 0 }, { label: '라지', price: 500 }] },
   { name: '추가', type: 'check', items: [{ label: '샷 추가', price: 500 }, { label: '시럽 추가', price: 0 }] },
@@ -54,7 +62,7 @@ const mock = {
     const user = { id, name: '정미주' }; store.set('user', user); return wait({ user });
   },
   async logout() { store.set('user', null); return wait({}); },
-  async menu(q) { return wait(q ? MENUS.filter((m) => m.name.includes(q)) : MENUS); },
+  async menu(q, popular) { const l = popular ? MENUS.filter((m) => m.popular) : MENUS; return wait(q ? l.filter((m) => m.name.includes(q)) : l); },
   options: async () => wait(OPTIONS),
   cart: async () => wait(store.get('cart', [])),
   async addCart(it) {
