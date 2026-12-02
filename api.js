@@ -29,7 +29,7 @@ const real = {
     }
     const list = r.rows.map((row) => {
       const v = Object.values(row);
-      return { id: String(v[0] ?? '').trim(), name: String(v[1] ?? '').trim(), price: 0, popular: !!popular, category: '', tone: '#4a2c20', iced: /아이스|ice/i.test(String(v[1] ?? '')) };
+      return { id: String(v[0] ?? '').trim(), name: String(v[1] ?? '').trim(), price: 0, popular: !!popular, category: categoryOf(String(v[1] ?? '').trim()), tone: '#4a2c20', iced: /아이스|ice/i.test(String(v[1] ?? '')) };
     });
     // 이름이 '└' 로 시작하는 행은 옵션용 항목이라 메뉴로 보여 주지 않는다 (기존 화면에서도 보이지 않던 행)
     const menus = list.filter((m) => m.id && !m.name.startsWith('└'));
@@ -124,6 +124,13 @@ const MENUS = [
   ['카푸치노', 3000, 0, '라떼', '#a9744f', 0], ['녹차라떼', 3500, 0, '라떼', '#8fae6b', 1], ['딸기스무디', 4000, 0, '스무디', '#e9677f', 1],
 ].map((m, i) => ({ id: String(i + 1), name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
 const fmtDt = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
+// 메뉴 이름으로 분류한다. (DB 에 분류 컬럼이 없어서 임시로 사용. 분류 컬럼을 알게 되면 그 값으로 바꾼다.)
+const categoryOf = (n) =>
+  /스무디|프라페|쉐이크|요거트/.test(n) ? '스무디'
+  : /라떼|카푸치노|마끼아또|마키아또|모카|플랫화이트|카페오레/.test(n) ? '라떼'
+  : /에이드|티|차|주스|청|레몬|자몽|유자|캐모마일|페퍼민트/.test(n) ? '에이드·티'
+  : /아메리카노|커피|에스프레소|콜드브루|드립|샷/.test(n) ? '커피'
+  : '';
 const OPTION_NAMES = ['샷추가', '시럽추가', '휘핑추가', '사이즈업']; // 기존 화면의 옵션1~4 (옵션5는 사용 안 함)
 const OPTIONS_REAL = [{ name: '옵션', type: 'check', items: OPTION_NAMES.map((label) => ({ label, price: 0 })) }];
 const OPTIONS = [
