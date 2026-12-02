@@ -138,8 +138,9 @@ const MENUS = [
 ].map((m, i) => ({ id: String(i + 1), name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
 const fmtDt = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
 // 분류 코드(ITEM_GROUP) → 한글 이름. 목록에 없는 코드는 코드 그대로 보여 준다.
-const GROUP_NAMES = {
-  // 예) C001: '커피',
+const GROUP_NAMES = { // 공통코드 AC97
+  A001: '에이드', B001: '디카페인', C001: '커피메뉴', D001: '디저트',
+  J001: '병음료', L001: '기타라떼음료', S001: '스무디', T001: '티',
 };
 const groupName = (g) => GROUP_NAMES[g] || g;
 // 메뉴 이름으로 분류한다. (DB 에 분류 컬럼이 없어서 임시로 사용. 분류 컬럼을 알게 되면 그 값으로 바꾼다.)
