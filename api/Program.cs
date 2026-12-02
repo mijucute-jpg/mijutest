@@ -2,8 +2,14 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.FileProviders;
+
+// DB 접속 문자열 암호화: dotnet CafeApi.dll protect "Server=...;Password=...;..."  →  출력된 값을 ConnectionStrings:DbProtected 에 넣는다
+if (args.Length >= 2 && args[0] == "protect")
+{
+    Console.WriteLine(ConnSecret.Protect(args[1]));
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -137,27 +143,7 @@ api.MapPost("/logout", async Task<IResult> (HttpContext ctx) =>
     return Results.Json(new { });
 });
 
-// 범용 프로시저 호출: POST /api/sp/{프로시저명}   본문(JSON 객체) = 프로시저 파라미터
-api.MapPost("/sp/{name}", async Task<IResult> (string name, HttpContext ctx, SpExecutor sp, CancellationToken ct) =>
-{
-    var limit = ctx.Features.Get<IHttpMaxRequestBodySizeFeature>();
-    if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 1_000_000;
-
-    JsonElement? args = null;
-    using (var reader = new StreamReader(ctx.Request.Body))
-    {
-        var text = await reader.ReadToEndAsync(ct);
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            try { args = JsonDocument.Parse(text).RootElement.Clone(); }
-            catch (JsonException) { throw new SpException("요청 형식이 올바르지 않습니다."); }
-        }
-    }
-
-    var userId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier);
-    var sets = await sp.RunAsync(name, args, userId, ct);
-    var first = sets.FirstOrDefault() ?? new List<Dictionary<string, object?>>();
-    return Results.Json(new { rows = first, tables = sets });
-}).RequireAuthorization();
+// 화면별 API (메뉴, 장바구니, 주문 등): 프로시저 이름과 파라미터는 서버 코드(Endpoints.cs)에만 있다
+api.MapCafeApi();
 
 app.Run();

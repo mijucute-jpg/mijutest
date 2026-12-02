@@ -16,7 +16,8 @@ public sealed class SpException : Exception
 /// 저장 프로시저를 범용으로 실행한다. (기존 COM+ 역할)
 /// - 이름이 usp_WEB_xxx 이거나 기존 카페 프로시저 형식(WEB 또는 CAFE + 숫자 6자리 + AP_xxx)인 것만 실행할 수 있다.
 /// - 프로시저의 파라미터 정의를 DB 에서 읽어, 화면이 보낸 JSON 값과 이름으로 맞춘다.
-/// - @LoginUserId 파라미터는 화면 값을 무시하고 로그인한 사용자 ID 를 서버가 넣는다.
+/// - 화면에서 프로시저를 직접 호출하는 경로는 없다. Endpoints.cs 의 화면별 API 만 이 클래스를 부른다.
+/// - @LoginUserId 파라미터는 값과 무관하게 로그인한 사용자 ID 를 서버가 넣는다.
 /// - RAISERROR/THROW(사용자 오류 번호 50000 이상)의 메시지는 화면에 그대로 전달한다.
 /// </summary>
 public sealed class SpExecutor
@@ -27,18 +28,18 @@ public sealed class SpExecutor
         new("^(usp_WEB_[A-Za-z0-9_]{1,100}|(WEB|CAFE)[0-9]{6}AP_[A-Za-z0-9_]{1,20})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly string _cs;
-    // 프로시저별로 "n번째 파라미터는 로그인한 사용자 ID 로 서버가 채운다" (Sp:UserArg 설정, n 은 1부터)
-    private readonly Dictionary<string, int> _userArg = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger<SpExecutor> _log;
     private readonly ConcurrentDictionary<string, ParamMeta[]> _cache = new(StringComparer.OrdinalIgnoreCase);
 
     public SpExecutor(IConfiguration cfg, ILogger<SpExecutor> log)
     {
-        _cs = cfg.GetConnectionString("Db")
-              ?? throw new InvalidOperationException("ConnectionStrings:Db 설정이 없습니다.");
+        // 우선순위: DPAPI 로 암호화한 값(ConnectionStrings:DbProtected) > 일반 값(ConnectionStrings:Db, 환경변수 ConnectionStrings__Db 포함)
+        var protectedCs = cfg["ConnectionStrings:DbProtected"];
+        _cs = !string.IsNullOrWhiteSpace(protectedCs)
+            ? ConnSecret.Unprotect(protectedCs)
+            : cfg.GetConnectionString("Db")
+              ?? throw new InvalidOperationException("ConnectionStrings:Db 또는 ConnectionStrings:DbProtected 설정이 없습니다.");
         _log = log;
-        foreach (var kv in cfg.GetSection("Sp:UserArg").GetChildren())
-            if (int.TryParse(kv.Value, out var n) && n > 0) _userArg[kv.Key] = n;
     }
 
     public async Task<bool> PingAsync(CancellationToken ct)
@@ -57,6 +58,11 @@ public sealed class SpExecutor
             return false;
         }
     }
+
+    /// <summary>서버 코드에서 프로시저를 값 배열(파라미터 순서대로)로 호출한다. 화면에서는 직접 부를 수 없다.</summary>
+    public Task<List<List<Dictionary<string, object?>>>> CallAsync(
+        string name, string? loginUserId, object?[] values, CancellationToken ct) =>
+        RunAsync(name, JsonSerializer.SerializeToElement(values), loginUserId, ct);
 
     public async Task<List<List<Dictionary<string, object?>>>> RunAsync(
         string name, JsonElement? args, string? loginUserId, CancellationToken ct)
@@ -78,14 +84,13 @@ public sealed class SpExecutor
             // 본문이 배열이면 기존 COM+ 처럼 파라미터 순서대로 값을 넣는다. 객체이면 이름으로 맞춘다.
             var pos = metas.Where(x => x.Type != SqlDbType.Structured).ToList();
             var arr = args is { ValueKind: JsonValueKind.Array } a0 ? a0.EnumerateArray().ToList() : null;
-            _userArg.TryGetValue(name, out var userIdx);
 
             for (var i = 0; i < pos.Count; i++)
             {
                 var m = pos[i];
 
                 object? value;
-                if (m.Name.Equals("LoginUserId", StringComparison.OrdinalIgnoreCase) || userIdx == i + 1)
+                if (m.Name.Equals("LoginUserId", StringComparison.OrdinalIgnoreCase))
                 {
                     if (loginUserId is null) throw new SpException("로그인이 필요합니다.", 401);
                     value = loginUserId;

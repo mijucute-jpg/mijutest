@@ -17,113 +17,70 @@ const real = {
   me: () => real.req('GET', '/me'),
   login: (id, pw) => real.req('POST', '/login', { id, pw }),
   logout: () => real.req('POST', '/logout'),
-  // 인기메뉴(첫 화면) CAFE401701AP_R10 (없으면 기존 CAFE401101AP_R10), 전체메뉴(검색) CAFE401201AP_R10. 1열=코드, 2열=이름
+  // 메뉴: 첫 화면은 인기메뉴, 검색/분류는 전체 메뉴. 프로시저 이름은 서버에만 있다.
   async menu(q, popular) {
-    let r;
-    if (popular) {
-      // 첫 화면: 최근 90일 판매순 상위 12개(새 프로시저, sql/04_popular_menu.sql). 아직 만들기 전이면 기존 인기메뉴를 쓴다.
-      try { r = await real.req('POST', '/sp/CAFE401701AP_R10', []); }
-      catch { r = await real.req('POST', '/sp/CAFE401101AP_R10', []); }
-    } else {
-      r = await real.req('POST', '/sp/CAFE401201AP_R10', []);
-    }
-    const list = r.rows.map((row) => {
-      const v = Object.values(row);
-      return { id: String(v[0] ?? '').trim(), name: String(v[1] ?? '').trim(), price: 0, popular: !!popular, category: categoryOf(String(v[1] ?? '').trim()), tone: '#4a2c20', iced: /아이스|ice/i.test(String(v[1] ?? '')) };
-    });
-    // 이름이 '└' 로 시작하는 행은 옵션용 항목이라 메뉴로 보여 주지 않는다 (기존 화면에서도 보이지 않던 행)
-    const menus = list.filter((m) => m.id && !m.name.startsWith('└'));
-    return q ? menus.filter((m) => m.name.includes(q)) : menus;
+    const r = await real.req('GET', popular ? '/menu/popular' : '/menu');
+    const list = r.items.map((m) => ({
+      id: m.id, name: m.name, price: Number(m.price) || 0, popular: !!popular,
+      category: categoryOf(m.name), tone: '#4a2c20', iced: /아이스|ice/i.test(m.name),
+    }));
+    return q ? list.filter((m) => m.name.includes(q)) : list;
   },
-  // 전체 메뉴(분류·단가 포함): 새 프로시저 CAFE401801AP_R10 (sql/05_menu_all.sql). 아직 만들기 전이면 기존 전체메뉴로 대체한다.
+  // 전체 메뉴(분류, 단가 포함)
   async allMenu() {
-    try {
-      const r = await real.req('POST', '/sp/CAFE401801AP_R10', []);
-      return r.rows.map((row) => ({
-        id: String(row.item_cd ?? '').trim(), name: String(row.item_nm ?? '').trim(),
-        price: Number(row.uprice) || 0, category: groupName(String(row.item_group ?? '').trim()) || '기타',
-        popular: false, tone: '#4a2c20', iced: /아이스|ice/i.test(String(row.item_nm ?? '')),
-      })).filter((m) => m.id && !m.name.startsWith('└'));
-    } catch {
-      return real.menu('', false);
-    }
+    const r = await real.req('GET', '/menu');
+    return r.items.map((m) => ({
+      id: m.id, name: m.name, price: Number(m.price) || 0,
+      category: groupName(m.group) || categoryOf(m.name) || '기타',
+      popular: false, tone: '#4a2c20', iced: /아이스|ice/i.test(m.name),
+    }));
   },
-  // ---- 장바구니: 기존 프로시저를 그대로 사용한다 (사번은 서버가 로그인한 사용자로 채운다) ----
-  //  조회 CAFE401301AP_R10, 담기 CAFE401101AP_A10, 수량변경 CAFE401301AP_U10, 삭제 CAFE401301AP_D10
+  // ---- 장바구니 (사번은 서버가 로그인한 사용자로 채운다) ----
   async cart() {
-    const r = await real.req('POST', '/sp/CAFE401301AP_R10', ['']);
-    return r.rows.map((row) => {
-      const g = (k) => String(row[k] ?? '').trim();
-      const raw = [1, 2, 3, 4, 5].map((n) => g('opt' + n) || '0');
-      return {
-        id: [g('item_cd'), ...raw].join('|'), // 메뉴코드|옵션1~5 로 한 줄을 구분한다
-        menuId: g('item_cd'), name: g('item_nm'), qty: Number(g('qty')) || 1, unitPrice: 0,
-        options: [1, 2, 3, 4, 5].map((n) => g('opt_cdnm' + n)).filter((x) => x && x !== '0'),
-      };
-    });
+    const r = await real.req('GET', '/cart');
+    return r.items.map((it) => ({
+      id: [it.item, ...it.opts].join('|'), // 메뉴코드|옵션1~5 로 한 줄을 구분한다
+      menuId: it.item, name: it.name, qty: Number(it.qty) || 1, unitPrice: 0,
+      options: it.optNames.filter((x) => x && x !== '0'),
+    }));
   },
   async addCart(it) {
-    const flags = OPTION_NAMES.map((n) => (it.options.includes(n) ? '1' : '0'));
-    const r = await real.req('POST', '/sp/CAFE401101AP_A10', ['', String(it.menuId), ...flags, '0']);
-    real.check(r);
+    await real.req('POST', '/cart', { menuId: String(it.menuId), options: OPTION_NAMES.map((n) => it.options.includes(n)) });
   },
   async setQty(id, qty) {
-    const [item, ...o] = id.split('|');
-    real.check(await real.req('POST', '/sp/CAFE401301AP_U10', ['', item, ...o, String(qty)]));
+    const [item, ...opts] = id.split('|');
+    await real.req('POST', '/cart/qty', { item, opts, qty });
   },
   async delCart(id) {
-    const [item, ...o] = id.split('|');
-    real.check(await real.req('POST', '/sp/CAFE401301AP_D10', ['', item, ...o]));
-  },
-  // 프로시저 결과의 첫 행: 1열=오류번호(0 이면 성공), 2열=메시지
-  check(r) {
-    const v = Object.values(r.rows[0] ?? {});
-    if (!v.length || Number(v[0]) !== 0) throw new Error(String(v[1] ?? '처리하지 못했습니다.'));
-    return v;
+    const [item, ...opts] = id.split('|');
+    await real.req('POST', '/cart/remove', { item, opts });
   },
   options: async () => OPTIONS_REAL,
-  // 즐겨찾기(새로 만든 프로시저, sql/02_favorites.sql): 조회 CAFE401601AP_R10, 등록 A10, 삭제 D10
-  async favs() {
-    const r = await real.req('POST', '/sp/CAFE401601AP_R10', ['']);
-    return r.rows.map((row) => String(Object.values(row)[0] ?? '').trim()).filter(Boolean);
-  },
-  async addFav(id) { real.check(await real.req('POST', '/sp/CAFE401601AP_A10', ['', String(id)])); },
-  async delFav(id) { real.check(await real.req('POST', '/sp/CAFE401601AP_D10', ['', String(id)])); },
-  // 주문: 주문번호 발급(CAFE401301AP_C10) 후 장바구니 각 줄을 CAFE401301AP_A10 으로 저장한다
+  // 즐겨찾기
+  async favs() { return (await real.req('GET', '/favs')).items; },
+  async addFav(id) { await real.req('POST', '/favs', { itemCd: String(id) }); },
+  async delFav(id) { await real.req('POST', '/favs/remove', { itemCd: String(id) }); },
+  // 주문: 장바구니 확인, 주문번호 발급, 줄별 저장을 서버가 한 번에 처리한다
   async order(visitId) {
-    const lines = await real.cart();
-    if (!lines.length) throw new Error('장바구니가 비었습니다.');
-    const head = real.check(await real.req('POST', '/sp/CAFE401301AP_C10', ['', String(visitId || '0')]));
-    const billNo = String(head[2] ?? '').trim();
-    if (!billNo) throw new Error('주문번호를 받지 못했습니다.');
-    for (const l of lines) {
-      const [item, ...o] = l.id.split('|');
-      real.check(await real.req('POST', '/sp/CAFE401301AP_A10', [billNo, item, ...o, String(l.qty)])); // 파라미터: 주문번호, 메뉴코드, 옵션1~5, 수량
-    }
-    return { orderNo: billNo };
+    return real.req('POST', '/order', { visitId: String(visitId || '0') });
   },
-  // 주문내역: 새로 만든 조회 프로시저 CAFE401501AP_R10 (sql/03_order_history.sql). 한 줄이 주문 상세 1건이라 주문번호로 묶는다.
+  // 주문내역: 한 줄이 주문 상세 1건이라 주문번호로 묶는다.
   async orders() {
-    const r = await real.req('POST', '/sp/CAFE401501AP_R10', ['']);
+    const r = await real.req('GET', '/orders');
     const byBill = new Map();
-    for (const row of r.rows) {
-      const g = (k) => String(row[k] ?? '').trim();
-      const no = g('bill_no');
-      if (!byBill.has(no)) byBill.set(no, { no, at: fmtDt(row.bill_reg_dt) || g('bill_dt'), items: [], total: Number(row.bill_amt) || 0, visit: null });
+    for (const row of r.items) {
+      const no = row.billNo;
+      if (!byBill.has(no)) byBill.set(no, { no, at: fmtDt(row.billRegDt) || row.billDt, items: [], total: Number(row.billAmt) || 0, visit: null });
       byBill.get(no).items.push({
-        name: g('item_nm') || g('item_cd'), qty: Number(row.qty) || 1,
-        options: OPTION_NAMES.filter((_, i) => g('opt' + (i + 1)) === '1'),
+        name: row.itemNm || row.itemCd, qty: Number(row.qty) || 1,
+        options: OPTION_NAMES.filter((_, i) => row.opts[i] === '1'),
       });
     }
     return [...byBill.values()];
   },
-  // 방문록: CAFE401301AP_R20 (visit_sq, visit_dt, visit_obj, visit_nm, emp_kname, vend_nm, cnt, cafe_cnt)
+  // 방문록 조회
   async visits(q) {
-    const r = await real.req('POST', '/sp/CAFE401301AP_R20', []);
-    const list = r.rows.map((row) => ({
-      id: String(row.visit_sq ?? '').trim(), manager: String(row.emp_kname ?? '').trim(),
-      company: String(row.vend_nm ?? '').trim(), visitor: String(row.visit_nm ?? '').trim(),
-    }));
+    const list = (await real.req('GET', '/visits')).items;
     return q ? list.filter((v) => (v.company + v.visitor + v.manager).includes(q)) : list;
   },
   async addVisit() { throw new Error('방문록 등록은 아직 연결되지 않았습니다.'); },
