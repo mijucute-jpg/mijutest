@@ -24,7 +24,9 @@ const real = {
       const v = Object.values(row);
       return { id: String(v[0] ?? '').trim(), name: String(v[1] ?? '').trim(), price: 0, popular: !!popular, category: '', tone: '#4a2c20', iced: /아이스|ice/i.test(String(v[1] ?? '')) };
     });
-    return q ? list.filter((m) => m.name.includes(q)) : list;
+    // 이름이 '└' 로 시작하는 행은 옵션용 항목이라 메뉴로 보여 주지 않는다 (기존 화면에서도 보이지 않던 행)
+    const menus = list.filter((m) => m.id && !m.name.startsWith('└'));
+    return q ? menus.filter((m) => m.name.includes(q)) : menus;
   },
   // ---- 장바구니: 기존 프로시저를 그대로 사용한다 (사번은 서버가 로그인한 사용자로 채운다) ----
   //  조회 CAFE401301AP_R10, 담기 CAFE401101AP_A10, 수량변경 CAFE401301AP_U10, 삭제 CAFE401301AP_D10
