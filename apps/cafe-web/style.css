@@ -102,9 +102,9 @@ details { background: var(--surface); border-radius: var(--r-m); padding: 12px 1
 .btn:disabled { opacity: .45; cursor: default; }
 .ord footer { align-items: center; gap: 8px; }
 
-.bf { margin: 14px 18px 0; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
-.bf b { font-size: 17px; letter-spacing: -.01em; } .bf p { margin: 4px 0 12px; color: var(--muted); }
-.bf.done p { margin-bottom: 0; color: var(--ok); font-weight: 600; }
-.bfbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bfbtns .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; }
-.bfbtns small { font-weight: 400; font-size: 12px; opacity: .85; }
+/* 조찬커피: 장바구니 상단의 작은 한 줄 */
+.bf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
+.bf b { font-size: 14px; white-space: nowrap; }
+.bf.done span { color: var(--ok); font-weight: 600; font-size: 13px; text-align: right; }
+.bfbtns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.bfbtns .btn { padding: 6px 10px; font-size: 13px; min-height: 0; }
