@@ -1,6 +1,7 @@
 /* 서버 연결 지점: 화면은 이 파일의 api 객체만 호출한다.
-   MOCK=false 로 바꾸고 BASE 를 맞추면 실제 서버(/api/...)로 붙는다. */
-const CONFIG = { MOCK: true, BASE: '/api' };
+   서버에서 열면 실제 서버(/api/...)로 붙는다. */
+/* 서버(http/https)에서 열면 실제 서버에 연결하고, 파일로 직접 열거나 주소 끝에 ?mock 를 붙이면 샘플 데이터로 동작한다. */
+const CONFIG = { MOCK: location.protocol === 'file:' || new URLSearchParams(location.search).has('mock'), BASE: '/api' };
 
 const real = {
   async req(method, path, body) {
