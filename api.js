@@ -80,7 +80,21 @@ const real = {
     }
     return { orderNo: billNo };
   },
-  orders: async () => [], // 연결 전: 주문내역 조회 프로시저를 알려 주면 연결한다
+  // 주문내역: 새로 만든 조회 프로시저 CAFE401501AP_R10 (sql/03_order_history.sql). 한 줄이 주문 상세 1건이라 주문번호로 묶는다.
+  async orders() {
+    const r = await real.req('POST', '/sp/CAFE401501AP_R10', ['']);
+    const byBill = new Map();
+    for (const row of r.rows) {
+      const g = (k) => String(row[k] ?? '').trim();
+      const no = g('bill_no');
+      if (!byBill.has(no)) byBill.set(no, { no, at: fmtDt(row.bill_reg_dt) || g('bill_dt'), items: [], total: Number(row.bill_amt) || 0, visit: null });
+      byBill.get(no).items.push({
+        name: g('item_nm') || g('item_cd'), qty: Number(row.qty) || 1,
+        options: OPTION_NAMES.filter((_, i) => g('opt' + (i + 1)) === '1'),
+      });
+    }
+    return [...byBill.values()];
+  },
   // 방문록: CAFE401301AP_R20 (visit_sq, visit_dt, visit_obj, visit_nm, emp_kname, vend_nm, cnt, cafe_cnt)
   async visits(q) {
     const r = await real.req('POST', '/sp/CAFE401301AP_R20', []);
@@ -100,6 +114,7 @@ const MENUS = [
   ['아메리카노L', 2000, 1, '커피', '#4a2c20', 0], ['아이스바닐라라떼', 3500, 1, '라떼', '#d6b48a', 1], ['유자차', 3000, 1, '에이드·티', '#e8b83d', 0],
   ['카푸치노', 3000, 0, '라떼', '#a9744f', 0], ['녹차라떼', 3500, 0, '라떼', '#8fae6b', 1], ['딸기스무디', 4000, 0, '스무디', '#e9677f', 1],
 ].map((m, i) => ({ id: String(i + 1), name: m[0], price: m[1], popular: !!m[2], category: m[3], tone: m[4], iced: !!m[5] }));
+const fmtDt = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
 const OPTION_NAMES = ['샷추가', '시럽추가', '휘핑추가', '사이즈업']; // 기존 화면의 옵션1~4 (옵션5는 사용 안 함)
 const OPTIONS_REAL = [{ name: '옵션', type: 'check', items: OPTION_NAMES.map((label) => ({ label, price: 0 })) }];
 const OPTIONS = [
