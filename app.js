@@ -1,8 +1,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => (Number(n) ? Number(n).toLocaleString('ko-KR') + '원' : '');
-const CATS = ['전체', '커피', '라떼', '에이드·티', '스무디'];
-const S = { fav: [], user: null, tab: 'menu', cat: '전체', menu: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
+const S = { fav: [], user: null, tab: 'menu', cat: '전체', menu: [], all: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
 const byId = {}; let uid = 0, toastT;
 
 /* 음료 색을 그대로 담은 컵 일러스트 (사진 없이도 메뉴가 구분된다) */
@@ -35,9 +34,11 @@ function items(list) {
 function empty(t, d, btn) { return `<div class="empty"><b>${t}</b>${d}${btn ? `<br><button class="btn" data-act="tab" data-v="menu">${btn}</button>` : ''}</div>`; }
 
 function viewMenu() {
-  const list = S.cat === '전체' ? S.menu : S.menu.filter((m) => m.category === S.cat);
+  // 메인(전체)은 인기메뉴만, 분류를 누르면 그 분류의 전체 메뉴를 보여 준다
+  const cats = [...new Set(S.all.map((m) => m.category).filter(Boolean))];
+  const list = S.cat === '전체' || !cats.includes(S.cat) ? S.menu : S.all.filter((m) => m.category === S.cat);
   return `<div class="hello"><h1>${esc(S.user.name)}님,<br>오늘은 뭐 드실래요?</h1></div>
-  ${S.menu.some((m) => m.category) ? `<div class="chips" role="group" aria-label="카테고리">${CATS.map((c) => `<button class="chip" aria-pressed="${S.cat === c}" data-act="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}${items(list)}`;
+  ${cats.length ? `<div class="chips" role="group" aria-label="카테고리">${['전체', ...cats].map((c) => `<button class="chip" aria-pressed="${S.cat === c}" data-act="cat" data-v="${esc(c)}">${esc(c === '전체' ? '인기' : c)}</button>`).join('')}</div>` : ''}${items(list)}`;
 }
 const matches = () => (S.q ? S.menu.filter((m) => m.name.replace(/\s/g, '').includes(S.q.replace(/\s/g, ''))) : S.menu);
 function viewSearch() {
@@ -70,12 +71,14 @@ function render() { const y = scrollY; $('#app').innerHTML = view(); scrollTo(0,
 
 async function load(tab) {
   S.tab = tab;
-  if (tab === 'menu') S.menu = await api.menu('', true);
-  if (tab === 'search' || tab === 'fav') S.menu = await api.menu();
+  S.all = await api.allMenu();
+  const full = new Map(S.all.map((m) => [m.id, m]));
+  if (tab === 'menu') S.menu = (await api.menu('', true)).map((m) => (full.has(m.id) ? { ...full.get(m.id), popular: true } : m));
+  if (tab === 'search' || tab === 'fav') S.menu = S.all;
   if (tab === 'orders') S.orders = await api.orders();
   S.cart = await api.cart(); S.fav = await api.favs();
-  S.menu.forEach((m) => (byId[m.id] = m));
-  if (!Object.keys(byId).length) (await api.menu()).forEach((m) => (byId[m.id] = m));
+  [...S.all, ...S.menu].forEach((m) => (byId[m.id] = m));
+  S.cart.forEach((x) => { if (!x.unitPrice && byId[x.menuId]) x.unitPrice = byId[x.menuId].price || 0; });
   render();
 }
 function modal(body, label) {

@@ -35,6 +35,19 @@ const real = {
     const menus = list.filter((m) => m.id && !m.name.startsWith('└'));
     return q ? menus.filter((m) => m.name.includes(q)) : menus;
   },
+  // 전체 메뉴(분류·단가 포함): 새 프로시저 CAFE401801AP_R10 (sql/05_menu_all.sql). 아직 만들기 전이면 기존 전체메뉴로 대체한다.
+  async allMenu() {
+    try {
+      const r = await real.req('POST', '/sp/CAFE401801AP_R10', []);
+      return r.rows.map((row) => ({
+        id: String(row.item_cd ?? '').trim(), name: String(row.item_nm ?? '').trim(),
+        price: Number(row.uprice) || 0, category: String(row.item_group ?? '').trim() || '기타',
+        popular: false, tone: '#4a2c20', iced: /아이스|ice/i.test(String(row.item_nm ?? '')),
+      })).filter((m) => m.id && !m.name.startsWith('└'));
+    } catch {
+      return real.menu('', false);
+    }
+  },
   // ---- 장바구니: 기존 프로시저를 그대로 사용한다 (사번은 서버가 로그인한 사용자로 채운다) ----
   //  조회 CAFE401301AP_R10, 담기 CAFE401101AP_A10, 수량변경 CAFE401301AP_U10, 삭제 CAFE401301AP_D10
   async cart() {
@@ -149,6 +162,7 @@ const mock = {
     const user = { id, name: '정미주' }; store.set('user', user); return wait({ user });
   },
   async logout() { store.set('user', null); return wait({}); },
+  allMenu: async () => wait(MENUS),
   async menu(q, popular) { const l = popular ? MENUS.filter((m) => m.popular) : MENUS; return wait(q ? l.filter((m) => m.name.includes(q)) : l); },
   options: async () => wait(OPTIONS),
   cart: async () => wait(store.get('cart', [])),
