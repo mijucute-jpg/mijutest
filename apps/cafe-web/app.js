@@ -2,7 +2,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SHOW_PRICE = false; // true 로 바꾸면 화면에 금액을 다시 보여 준다
 const won = (n) => (SHOW_PRICE && Number(n) ? Number(n).toLocaleString('ko-KR') + '원' : '');
-const S = { fav: [], sel: new Set(), user: null, tab: 'menu', cat: '전체', menu: [], all: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
+const S = { bf: null, fav: [], sel: new Set(), user: null, tab: 'menu', cat: '전체', menu: [], all: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
 const byId = {}; let uid = 0, toastT;
 
 /* 음료 색을 그대로 담은 컵 일러스트 (사진 없이도 메뉴가 구분된다) */
@@ -34,11 +34,19 @@ function items(list, selectable = false) {
 }
 function empty(t, d, btn) { return `<div class="empty"><b>${t}</b>${d}${btn ? `<br><button class="btn" data-act="tab" data-v="menu">${btn}</button>` : ''}</div>`; }
 
+// 조찬커피 카드: 하루 한 잔, 아이스/따뜻한 중 하나를 누르면 바로 주문한다. (서버 설정이 없으면 카드를 숨긴다)
+function bfCard() {
+  const b = S.bf; if (!b || !b.enabled) return '';
+  const nm = (cd) => byId[cd]?.name || '';
+  if (b.ordered) return `<section class="bf done"><b>조찬커피</b><p>오늘 조찬커피를 주문했어요${nm(b.ordered.itemCd) ? ' · ' + esc(nm(b.ordered.itemCd)) : ''}</p></section>`;
+  return `<section class="bf"><b>조찬커피</b><p>하루 한 잔 주문할 수 있어요. 주문 후에는 취소할 수 없어요.</p><div class="bfbtns">${b.items.map((i) => `<button class="btn" data-act="bf" data-id="${esc(i.itemCd)}" data-label="${esc(i.label)}"><span>${esc(i.label)}</span><small>${esc(nm(i.itemCd))}</small></button>`).join('')}</div></section>`;
+}
 function viewMenu() {
   // 메인(전체)은 인기메뉴만, 분류를 누르면 그 분류의 전체 메뉴를 보여 준다
   const cats = [...new Set(S.all.map((m) => m.category).filter(Boolean))];
   const list = S.cat === '전체' || !cats.includes(S.cat) ? S.menu : S.all.filter((m) => m.category === S.cat);
   return `<div class="hello"><h1>${esc(S.user.name)}님,<br>오늘은 뭐 드실래요?</h1></div>
+  ${bfCard()}
   ${cats.length ? `<div class="chips" role="group" aria-label="카테고리">${['전체', ...cats].map((c) => `<button class="chip" aria-pressed="${S.cat === c}" data-act="cat" data-v="${esc(c)}">${esc(c === '전체' ? '인기' : c)}</button>`).join('')}</div>` : ''}${items(list)}`;
 }
 const matches = () => (S.q ? S.menu.filter((m) => m.name.replace(/\s/g, '').includes(S.q.replace(/\s/g, ''))) : S.menu);
@@ -81,6 +89,7 @@ async function load(tab) {
   if (tab === 'search' || tab === 'fav') S.menu = S.all;
   if (tab === 'orders') S.orders = await api.orders();
   S.cart = await api.cart(); S.fav = await api.favs();
+  if (tab === 'menu') { try { S.bf = await api.breakfast(); } catch { S.bf = null; } } // 조찬커피 상태를 못 읽어도 화면은 열린다
   [...S.all, ...S.menu].forEach((m) => (byId[m.id] = m));
   S.cart.forEach((x) => { if (!x.unitPrice && byId[x.menuId]) x.unitPrice = byId[x.menuId].price || 0; });
   render();
@@ -140,6 +149,11 @@ document.addEventListener('click', (e) => {
       const r = await api.reorder(o.items);
       if (!r.added) { toast('담을 수 있는 메뉴가 없어요'); return; }
       toast(r.skipped.length ? r.added + '개 담았어요. ' + r.skipped.length + '개는 지금 판매하지 않아 제외했어요' : '장바구니에 담았어요. 확인 후 주문해 주세요'); scrollTo(0, 0); await load('cart');
+    }
+    else if (a === 'bf') {
+      const name = byId[sid]?.name || '';
+      if (!confirm(`조찬커피로 ${el.dataset.label}${name ? ' (' + name + ')' : ''} 1잔을 주문합니다.\n주문 후에는 취소할 수 없어요.\n주문하시겠습니까?`)) return;
+      const r = await api.orderBreakfast(sid); toast('조찬커피를 주문했어요 (' + r.orderNo + ')'); await load('menu');
     }
     else if (a === 'opt') await optionSheet(sid);
     else if (a === 'quick') { const m = byId[sid]; await api.addCart({ menuId: m.id, name: m.name, options: [], qty: 1, unitPrice: m.price }); toast(m.name + ' 담았어요'); await load(S.tab); }

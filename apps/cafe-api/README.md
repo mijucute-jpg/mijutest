@@ -69,3 +69,19 @@ dotnet CafeApi.dll protect "Server=서버주소;Database=DB이름;User Id=웹전
 ## 문제 확인
 - 500.19/500.30 : Hosting Bundle 설치 순서, 응용 프로그램 풀 설정 확인. `D:\new_web\server\api\logs` 가 필요하면 `web.config` 의 `stdoutLogEnabled` 를 true 로
 - "프로시저를 찾을 수 없거나 실행 권한이 없습니다" : 프로시저 이름, 웹 계정의 EXECUTE 권한 확인
+
+## 조찬커피 (하루 1잔)
+
+1. `sql/06_breakfast_coffee.sql` 을 DB 에서 실행하고 파일 안의 "조찬커피 구분자" 부분을 실제 컬럼/값으로 고칩니다.
+2. 서버의 `appsettings.Production.json` 에 메뉴 코드를 적습니다. (코드는 파일 끝의 조회 쿼리로 찾습니다)
+
+```json
+"Breakfast": {
+  "Items": [
+    { "Label": "아이스", "ItemCd": "아이스 아메리카노 코드" },
+    { "Label": "따뜻한", "ItemCd": "따뜻한 아메리카노 코드" }
+  ]
+}
+```
+
+코드가 비어 있으면 화면에 조찬커피 카드가 나타나지 않습니다.

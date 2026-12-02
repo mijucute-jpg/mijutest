@@ -177,6 +177,61 @@ public static class CafeEndpoints
             return Results.Json(new { items });
         });
 
+        // ---- 조찬커피 (sql/06_breakfast_coffee.sql) ----
+        // 메뉴 코드는 appsettings 의 Breakfast:Items 에 적는다. 코드가 비어 있으면 화면에 카드가 나오지 않는다.
+        g.MapGet("/breakfast", async Task<IResult> (HttpContext c, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
+        {
+            var uid = Uid(c);
+            var items = BreakfastItems(cfg);
+            if (items.Count == 0) return Results.Json(new { enabled = false });
+            var rows = await Rows(sp, "CAFE402001AP_R10", uid, ct, uid);
+            var done = rows.FirstOrDefault();
+            return Results.Json(new
+            {
+                enabled = true,
+                items = items.Select(i => new { label = i.Label, itemCd = i.ItemCd }),
+                ordered = done is null ? null : new { itemCd = Str(done, "item_cd"), billNo = Str(done, "bill_no") }
+            });
+        });
+
+        // 하루 1잔. 순서: 자리 잡기(A10, 이미 주문했으면 오류) → 기존 주문 프로시저(C10, A10) → 주문번호 기록(U10).
+        // 주문 도중 실패하면 자리를 풀어(D10) 다시 주문할 수 있게 한다.
+        g.MapPost("/breakfast", async Task<IResult> (FavReq req, HttpContext c, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
+        {
+            var uid = Uid(c);
+            var item = Code(req.ItemCd, "메뉴");
+            if (!BreakfastItems(cfg).Any(i => i.ItemCd == item)) throw new SpException("조찬커피 메뉴가 올바르지 않습니다.");
+
+            if (!Ordering.TryAdd(uid, 0)) throw new SpException("주문을 처리 중입니다. 잠시 후 다시 확인하세요.", 409);
+            var reserved = false;
+            try
+            {
+                Check(await Rows(sp, "CAFE402001AP_A10", uid, ct, uid, item));
+                reserved = true;
+
+                var head = Check(await Rows(sp, "CAFE401301AP_C10", uid, ct, uid, "0"));
+                var billNo = head.Count > 2 ? head[2]?.ToString()?.Trim() ?? "" : "";
+                if (billNo.Length == 0) throw new SpException("주문번호를 받지 못했습니다.");
+
+                // 파라미터: 주문번호, 메뉴코드, 옵션1~5(없음), 수량 1
+                Check(await Rows(sp, "CAFE401301AP_A10", uid, ct, billNo, item, "0", "0", "0", "0", "0", "1"));
+
+                // 주문이 저장된 뒤에는 자리를 풀면 안 되므로, 여기서부터는 실패해도 풀지 않는다.
+                reserved = false;
+                Check(await Rows(sp, "CAFE402001AP_U10", uid, ct, uid, billNo));
+                return Results.Json(new { orderNo = billNo });
+            }
+            catch
+            {
+                if (reserved)
+                {
+                    try { await Rows(sp, "CAFE402001AP_D10", uid, ct, uid); } catch { /* 풀지 못해도 2분 뒤 자동으로 정리된다 */ }
+                }
+                throw;
+            }
+            finally { Ordering.TryRemove(uid, out _); }
+        });
+
         // ---- 방문록 조회 ----
         g.MapGet("/visits", async Task<IResult> (HttpContext c, SpExecutor sp, CancellationToken ct) =>
         {
@@ -193,6 +248,13 @@ public static class CafeEndpoints
     }
 
     // ---------------- 도우미 ----------------
+
+    /// <summary>appsettings 의 Breakfast:Items (Label, ItemCd). 코드가 비어 있는 항목은 무시한다.</summary>
+    private static List<(string Label, string ItemCd)> BreakfastItems(IConfiguration cfg) =>
+        cfg.GetSection("Breakfast:Items").GetChildren()
+           .Select(x => (Label: (x["Label"] ?? "").Trim(), ItemCd: (x["ItemCd"] ?? "").Trim()))
+           .Where(x => x.Label.Length > 0 && x.ItemCd.Length > 0)
+           .ToList();
 
     private static string Uid(HttpContext c) =>
         c.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new SpException("로그인이 필요합니다.", 401);

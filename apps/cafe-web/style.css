@@ -101,3 +101,10 @@ details { background: var(--surface); border-radius: var(--r-m); padding: 12px 1
 .item.sel .tile { outline: 3px solid var(--brand); outline-offset: -3px; }
 .btn:disabled { opacity: .45; cursor: default; }
 .ord footer { align-items: center; gap: 8px; }
+
+.bf { margin: 14px 18px 0; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
+.bf b { font-size: 17px; letter-spacing: -.01em; } .bf p { margin: 4px 0 12px; color: var(--muted); }
+.bf.done p { margin-bottom: 0; color: var(--ok); font-weight: 600; }
+.bfbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bfbtns .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; }
+.bfbtns small { font-weight: 400; font-size: 12px; opacity: .85; }

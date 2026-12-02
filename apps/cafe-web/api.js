@@ -78,6 +78,9 @@ const real = {
     }
     return [...byBill.values()];
   },
+  // 조찬커피: 하루 1잔. 메뉴 코드와 중복 확인은 서버(DB)가 정한다.
+  async breakfast() { return real.req('GET', '/breakfast'); },
+  async orderBreakfast(itemCd) { return real.req('POST', '/breakfast', { itemCd: String(itemCd) }); },
   // 지난 주문을 그대로 장바구니에 다시 담는다. (주문은 장바구니 확인 후 직접 한다)
   // 담기 프로시저는 1개씩만 담으므로, 담은 뒤 장바구니를 다시 읽어 수량을 맞춘다.
   async reorder(items) {
@@ -164,6 +167,19 @@ const mock = {
     store.set('orders', o); store.set('cart', []); return wait({ orderNo: o[0].no });
   },
   orders: async () => wait(store.get('orders', [])),
+  async breakfast() {
+    const done = store.get('bf', null), today = new Date().toDateString();
+    return wait({ enabled: true, items: [{ label: '아이스', itemCd: '1' }, { label: '따뜻한', itemCd: '2' }], ordered: done && done.day === today ? { itemCd: done.itemCd, billNo: done.no } : null });
+  },
+  async orderBreakfast(itemCd) {
+    const today = new Date().toDateString(), done = store.get('bf', null);
+    if (done && done.day === today) throw new Error('오늘은 이미 조찬커피를 주문하셨습니다.');
+    const m = MENUS.find((x) => x.id === String(itemCd)), o = store.get('orders', []);
+    const no = 'A' + String(o.length + 1).padStart(4, '0');
+    o.unshift({ no, at: new Date().toLocaleString('ko-KR'), items: [{ menuId: m.id, name: m.name, qty: 1, options: [], unitPrice: 0 }], visit: null, total: 0 });
+    store.set('orders', o); store.set('bf', { day: today, itemCd: String(itemCd), no });
+    return wait({ orderNo: no });
+  },
   async reorder(items) { for (const it of items) await mock.addCart({ menuId: it.menuId, name: it.name, options: it.options, qty: it.qty, unitPrice: it.unitPrice || 0 }); return { added: items.length, skipped: [] }; },
   async visits(q) { const v = store.get('visits', VISITS); return wait(q ? v.filter((x) => (x.company + x.visitor + x.manager).includes(q)) : v); },
   async addVisit(v) { const a = store.get('visits', VISITS); a.unshift({ id: Date.now(), ...v }); store.set('visits', a); return wait({}); },
