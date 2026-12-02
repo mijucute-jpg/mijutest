@@ -76,7 +76,7 @@ const real = {
     if (!billNo) throw new Error('주문번호를 받지 못했습니다.');
     for (const l of lines) {
       const [item, ...o] = l.id.split('|');
-      real.check(await real.req('POST', '/sp/CAFE401301AP_A10', [null, null, billNo, item, ...o, String(l.qty)]));
+      real.check(await real.req('POST', '/sp/CAFE401301AP_A10', [billNo, item, ...o, String(l.qty)])); // 파라미터: 주문번호, 메뉴코드, 옵션1~5, 수량
     }
     return { orderNo: billNo };
   },
