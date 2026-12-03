@@ -2,7 +2,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SHOW_PRICE = false; // true 로 바꾸면 화면에 금액을 다시 보여 준다
 const won = (n) => (SHOW_PRICE && Number(n) ? Number(n).toLocaleString('ko-KR') + '원' : '');
-const S = { bf: null, fav: [], sel: new Set(), user: null, tab: 'menu', cat: '전체', menu: [], all: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
+const S = { admin: false, bf: null, fav: [], sel: new Set(), user: null, tab: 'menu', cat: '전체', menu: [], all: [], q: '', cart: [], orders: [], visitId: null, visitLabel: '' };
 const byId = {}; let uid = 0, toastT;
 
 /* 음료 색을 그대로 담은 컵 일러스트 (사진 없이도 메뉴가 구분된다) */
@@ -76,7 +76,7 @@ function view() {
   const n = cartCount();
   const tab = (k, t) => `<button data-act="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${ico(k)}${t}${k === 'cart' && n ? `<span class="nb">${n}</span>` : ''}</button>`;
   const pill = n && S.tab !== 'cart' && S.tab !== 'fav' ? `<button class="cartpill" data-act="tab" data-v="cart"><span>장바구니 ${n}개 보기</span>${SHOW_PRICE ? `<span>${won(cartSum())}</span>` : ''}</button>` : '';
-  return `<div class="app"><div class="top"><span class="mark">Tempus 1987</span><button class="ghost" data-act="logout">로그아웃</button></div>${body}</div>${pill}<nav class="tabbar" aria-label="주요 메뉴">${tab('menu', '메뉴')}${tab('search', '검색')}${tab('fav', '즐겨찾기')}${tab('cart', '장바구니')}${tab('orders', '주문내역')}</nav>`;
+  return `<div class="app"><div class="top"><span class="mark">Tempus 1987</span><span>${S.admin ? '<a class="ghost" href="admin.html">관리자</a>' : ''}<button class="ghost" data-act="logout">로그아웃</button></span></div>${body}</div>${pill}<nav class="tabbar" aria-label="주요 메뉴">${tab('menu', '메뉴')}${tab('search', '검색')}${tab('fav', '즐겨찾기')}${tab('cart', '장바구니')}${tab('orders', '주문내역')}</nav>`;
 }
 function render() { const y = scrollY; $('#app').innerHTML = view(); scrollTo(0, y); }
 
@@ -175,5 +175,6 @@ function showError(er) {
 (async () => {
   try { S.user = (await api.me()).user; } catch {}
   if (!S.user) { render(); return; }
+  try { S.admin = !!(await api.adminCheck()).admin; } catch {} // 관리자가 아니거나 확인 실패면 링크를 숨긴다
   try { await load('menu'); } catch (er) { showError(er); }
 })();

@@ -15,6 +15,8 @@ public static class CafeEndpoints
     public sealed record CartLineReq(string? Item, string[]? Opts, int Qty);
     public sealed record FavReq(string? ItemCd);
     public sealed record OrderReq(string? VisitId);
+    public sealed record AdminEmpReq(string? EmpNo);
+    public sealed record AdminOrderReq(string? EmpNo, string? ItemCd);
 
     public static void MapCafeApi(this RouteGroupBuilder api)
     {
@@ -194,44 +196,67 @@ public static class CafeEndpoints
             });
         });
 
-        // 하루 1잔. 순서: 자리 잡기(A10, 이미 주문했으면 오류) → 기존 주문 프로시저(C10, A10) → 주문번호 기록(U10).
-        // 주문 도중 실패하면 자리를 풀어(D10) 다시 주문할 수 있게 한다.
+        // 하루 1잔. 순서와 실패 처리는 PlaceBreakfast 참고.
         g.MapPost("/breakfast", async Task<IResult> (FavReq req, HttpContext c, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
         {
             var uid = Uid(c);
             var item = Code(req.ItemCd, "메뉴");
             if (!BreakfastItems(cfg).Any(i => i.ItemCd == item)) throw new SpException("조찬커피 메뉴가 올바르지 않습니다.");
+            var billNo = await PlaceBreakfast(sp, cfg, uid, uid, item, ct);
+            return Results.Json(new { orderNo = billNo });
+        });
 
-            if (!Ordering.TryAdd(uid, 0)) throw new SpException("주문을 처리 중입니다. 잠시 후 다시 확인하세요.", 409);
-            var reserved = false;
-            try
+        // ---- 관리자: 조찬커피 대리 주문 ----
+        // 관리자 사번은 설정(Admin:EmpNos)에 적는다. 관리자가 아니면 모두 403.
+        g.MapGet("/admin/check", (HttpContext c, IConfiguration cfg) => Results.Json(new { admin = IsAdmin(Uid(c), cfg) }));
+
+        // 참석자 명단 + 오늘 주문 여부 + 고를 수 있는 메뉴
+        g.MapGet("/admin/breakfast", async Task<IResult> (HttpContext c, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
+        {
+            var uid = RequireAdmin(c, cfg);
+            var people = (await Rows(sp, "CAFE403001AP_R10", uid, ct, uid)).Select(r => new
             {
-                Check(await Rows(sp, "CAFE402001AP_A10", uid, ct, uid, item));
-                reserved = true;
+                empNo = Str(r, "emp_no"), name = Str(r, "emp_nm"), dept = Str(r, "dept_nm"),
+                itemCd = Str(r, "item_cd"), ordered = Str(r, "bill_no").Length > 0
+            });
+            var items = BreakfastItems(cfg).Select(i => new { label = i.Label, itemCd = i.ItemCd });
+            return Results.Json(new { items, people });
+        });
 
-                // 두 번째 파라미터(visit_no)에 조찬커피 구분값(기본 4)을 넘겨 ac852m 에 저장한다.
-                var visitNo = cfg["Breakfast:VisitNo"] is { Length: > 0 } v && v.All(char.IsAsciiDigit) ? v : "4";
-                var head = Check(await Rows(sp, "CAFE401301AP_C10", uid, ct, uid, visitNo));
-                var billNo = head.Count > 2 ? head[2]?.ToString()?.Trim() ?? "" : "";
-                if (billNo.Length == 0) throw new SpException("주문번호를 받지 못했습니다.");
-
-                // 파라미터: 주문번호, 메뉴코드, 옵션1~5(없음), 수량 1
-                Check(await Rows(sp, "CAFE401301AP_A10", uid, ct, billNo, item, "0", "0", "0", "0", "0", "1"));
-
-                // 주문이 저장된 뒤에는 자리를 풀면 안 되므로, 여기서부터는 실패해도 풀지 않는다.
-                reserved = false;
-                Check(await Rows(sp, "CAFE402001AP_U10", uid, ct, uid, billNo));
-                return Results.Json(new { orderNo = billNo });
-            }
-            catch
+        // 전 직원 검색 (이름 또는 부서). 이미 명단에 있는 사람은 제외된다.
+        g.MapGet("/admin/breakfast/search", async Task<IResult> (string? q, HttpContext c, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
+        {
+            var uid = RequireAdmin(c, cfg);
+            q = q?.Trim() ?? "";
+            if (q.Length == 0 || q.Length > 20) return Results.Json(new { people = Array.Empty<object>() });
+            var people = (await Rows(sp, "CAFE403001AP_R20", uid, ct, uid, q)).Select(r => new
             {
-                if (reserved)
-                {
-                    try { await Rows(sp, "CAFE402001AP_D10", uid, ct, uid); } catch { /* 풀지 못해도 2분 뒤 자동으로 정리된다 */ }
-                }
-                throw;
-            }
-            finally { Ordering.TryRemove(uid, out _); }
+                empNo = Str(r, "emp_no"), name = Str(r, "emp_nm"), dept = Str(r, "dept_nm")
+            });
+            return Results.Json(new { people });
+        });
+
+        // 명단에 추가
+        g.MapPost("/admin/breakfast/roster", async Task<IResult> (AdminEmpReq req, HttpContext c, SpExecutor sp, IConfiguration cfg, CancellationToken ct) =>
+        {
+            var uid = RequireAdmin(c, cfg);
+            Check(await Rows(sp, "CAFE403001AP_A10", uid, ct, uid, EmpNo(req.EmpNo)));
+            return Results.Json(new { });
+        });
+
+        // 한 사람의 조찬커피를 대신 주문한다. 명단에 있는 사람만 가능하고, 하루 1잔 제한은 그 사람의 사번 기준이다.
+        g.MapPost("/admin/breakfast/order", async Task<IResult> (AdminOrderReq req, HttpContext c, SpExecutor sp, IConfiguration cfg, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var uid = RequireAdmin(c, cfg);
+            var emp = EmpNo(req.EmpNo);
+            var item = Code(req.ItemCd, "메뉴");
+            if (!BreakfastItems(cfg).Any(i => i.ItemCd == item)) throw new SpException("조찬커피 메뉴가 올바르지 않습니다.");
+            var roster = await Rows(sp, "CAFE403001AP_R10", uid, ct, uid);
+            if (!roster.Any(r => Str(r, "emp_no") == emp)) throw new SpException("참석자 명단에 없는 사람입니다.");
+
+            var billNo = await PlaceBreakfast(sp, cfg, uid, emp, item, ct);
+            lf.CreateLogger("Admin").LogInformation("관리자 {Admin} 가 {Emp} 의 조찬커피({Item})를 대신 주문했습니다. 주문번호 {Bill}", uid, emp, item, billNo);
+            return Results.Json(new { orderNo = billNo });
         });
 
         // ---- 방문록 조회 ----
@@ -257,6 +282,62 @@ public static class CafeEndpoints
            .Select(x => (Label: (x["Label"] ?? "").Trim(), ItemCd: (x["ItemCd"] ?? "").Trim()))
            .Where(x => x.Label.Length > 0 && x.ItemCd.Length > 0)
            .ToList();
+
+    /// <summary>
+    /// 조찬커피 한 잔을 주문한다. empNo 의 주문으로 저장되고, actor 는 실제로 요청한 로그인 사용자(본인 또는 관리자)다.
+    /// 순서: 자리 잡기(402001 A10, 하루 1잔) → 기존 주문 프로시저(C10, A10) → 주문번호 기록(402001 U10).
+    /// 주문 도중 실패하면 자리를 풀어(D10) 다시 주문할 수 있게 한다. 같은 사람의 동시 처리는 막는다.
+    /// </summary>
+    private static async Task<string> PlaceBreakfast(SpExecutor sp, IConfiguration cfg, string actor, string empNo, string item, CancellationToken ct)
+    {
+        if (!Ordering.TryAdd(empNo, 0)) throw new SpException("주문을 처리 중입니다. 잠시 후 다시 확인하세요.", 409);
+        var reserved = false;
+        try
+        {
+            Check(await Rows(sp, "CAFE402001AP_A10", actor, ct, empNo, item));
+            reserved = true;
+
+            // 두 번째 파라미터(visit_no)에 조찬커피 구분값(기본 4)을 넘겨 ac852m 에 저장한다.
+            var visitNo = cfg["Breakfast:VisitNo"] is { Length: > 0 } v && v.All(char.IsAsciiDigit) ? v : "4";
+            var head = Check(await Rows(sp, "CAFE401301AP_C10", actor, ct, empNo, visitNo));
+            var billNo = head.Count > 2 ? head[2]?.ToString()?.Trim() ?? "" : "";
+            if (billNo.Length == 0) throw new SpException("주문번호를 받지 못했습니다.");
+
+            // 파라미터: 주문번호, 메뉴코드, 옵션1~5(없음), 수량 1
+            Check(await Rows(sp, "CAFE401301AP_A10", actor, ct, billNo, item, "0", "0", "0", "0", "0", "1"));
+
+            // 주문이 저장된 뒤에는 자리를 풀면 안 되므로, 여기서부터는 실패해도 풀지 않는다.
+            reserved = false;
+            Check(await Rows(sp, "CAFE402001AP_U10", actor, ct, empNo, billNo));
+            return billNo;
+        }
+        catch
+        {
+            if (reserved)
+            {
+                try { await Rows(sp, "CAFE402001AP_D10", actor, ct, empNo); } catch { /* 풀지 못해도 2분 뒤 자동으로 정리된다 */ }
+            }
+            throw;
+        }
+        finally { Ordering.TryRemove(empNo, out _); }
+    }
+
+    private static bool IsAdmin(string uid, IConfiguration cfg) =>
+        cfg.GetSection("Admin:EmpNos").GetChildren().Any(x => string.Equals(x.Value?.Trim(), uid, StringComparison.OrdinalIgnoreCase));
+
+    private static string RequireAdmin(HttpContext c, IConfiguration cfg)
+    {
+        var uid = Uid(c);
+        if (!IsAdmin(uid, cfg)) throw new SpException("관리자만 사용할 수 있습니다.", 403);
+        return uid;
+    }
+
+    private static string EmpNo(string? s)
+    {
+        s = s?.Trim() ?? "";
+        if (s.Length == 0 || s.Length > 7 || !s.All(char.IsAsciiLetterOrDigit)) throw new SpException("사번 값이 올바르지 않습니다.");
+        return s;
+    }
 
     private static string Uid(HttpContext c) =>
         c.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new SpException("로그인이 필요합니다.", 401);

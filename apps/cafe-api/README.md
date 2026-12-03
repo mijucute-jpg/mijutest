@@ -85,3 +85,21 @@ dotnet CafeApi.dll protect "Server=서버주소;Database=DB이름;User Id=웹전
 ```
 
 코드가 비어 있으면 화면에 조찬커피 카드가 나타나지 않습니다.
+
+`Breakfast:VisitNo`(기본 `4`)는 조찬커피 주문을 `CAFE401301AP_C10` 에 넘길 때 `visit_no` 로 저장되는 값입니다.
+
+## 관리자 화면 (조찬커피 대리 주문)
+
+주소: `http://도메인/admin.html` (관리자로 지정된 사번이 로그인한 경우 카페 화면 위쪽에 "관리자" 링크도 나옵니다.)
+명단에 있는 사람의 이름을 누르고 메뉴를 누르면 그 사람의 조찬커피가 바로 주문됩니다. 하루 1잔 제한은 그 사람의 사번 기준입니다.
+
+1. 전 직원 뷰를 만듭니다. `sql/07_breakfast_admin.sql` 안의 `CAFE_EMP_V` 부분을 실제 직원 테이블에 맞게 고쳐 먼저 실행합니다. (컬럼 이름 `emp_no`, `emp_nm`, `dept_nm` 유지)
+2. `sql/07_breakfast_admin.sql` 의 나머지(명단 테이블 `CAFE_BREAKFAST_ROSTER`, 프로시저 `CAFE403001AP_R10/R20/A10`)를 실행하고 웹 계정에 EXECUTE 권한을 줍니다.
+3. 처음 명단은 파일 끝의 `INSERT` 로 넣거나 화면의 "다른 사람 추가"로 넣습니다.
+4. 서버의 `appsettings.Production.json` 에 관리자 사번을 적습니다. 비어 있으면 아무도 관리자가 아닙니다.
+
+```json
+"Admin": { "EmpNos": ["관리자사번1", "관리자사번2"] }
+```
+
+대리 주문은 서버 로그에 "관리자 ○○ 가 △△ 의 조찬커피를 대신 주문했습니다" 로 남습니다.

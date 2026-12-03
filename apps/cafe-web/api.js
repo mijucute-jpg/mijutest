@@ -81,6 +81,12 @@ const real = {
   // 조찬커피: 하루 1잔. 메뉴 코드와 중복 확인은 서버(DB)가 정한다.
   async breakfast() { return real.req('GET', '/breakfast'); },
   async orderBreakfast(itemCd) { return real.req('POST', '/breakfast', { itemCd: String(itemCd) }); },
+  // ---- 관리자: 조찬커피 대리 주문 (관리자 사번은 서버 설정에 있다) ----
+  async adminCheck() { return real.req('GET', '/admin/check'); },
+  async adminRoster() { return real.req('GET', '/admin/breakfast'); },
+  async adminSearch(q) { return real.req('GET', '/admin/breakfast/search?q=' + encodeURIComponent(q)); },
+  async adminAdd(empNo) { return real.req('POST', '/admin/breakfast/roster', { empNo: String(empNo) }); },
+  async adminOrder(empNo, itemCd) { return real.req('POST', '/admin/breakfast/order', { empNo: String(empNo), itemCd: String(itemCd) }); },
   // 지난 주문을 그대로 장바구니에 다시 담는다. (주문은 장바구니 확인 후 직접 한다)
   // 담기 프로시저는 1개씩만 담으므로, 담은 뒤 장바구니를 다시 읽어 수량을 맞춘다.
   async reorder(items) {
@@ -180,10 +186,34 @@ const mock = {
     store.set('orders', o); store.set('bf', { day: today, itemCd: String(itemCd), no });
     return wait({ orderNo: no });
   },
+  // ---- 관리자 (샘플 데이터) ----
+  async adminCheck() { return wait({ admin: true }); },
+  async adminRoster() {
+    const ids = store.get('adm_roster', ['1', '2', '3', '4', '5', '6']), done = store.get('adm_done', { 3: '77' });
+    return wait({
+      items: [{ label: '아이스아메리카노(R)', itemCd: '77' }, { label: '아메리카노S', itemCd: '58' }],
+      people: ids.map((id) => EMPS.find((e) => e.empNo === id)).filter(Boolean).map((e) => ({ ...e, itemCd: done[e.empNo] || '', ordered: !!done[e.empNo] })),
+    });
+  },
+  async adminSearch(q) {
+    const ids = store.get('adm_roster', ['1', '2', '3', '4', '5', '6']);
+    return wait({ people: EMPS.filter((e) => !ids.includes(e.empNo) && (e.name.includes(q) || e.dept.includes(q))) });
+  },
+  async adminAdd(empNo) { const ids = store.get('adm_roster', ['1', '2', '3', '4', '5', '6']); if (!ids.includes(empNo)) ids.push(empNo); store.set('adm_roster', ids); return wait({}); },
+  async adminOrder(empNo, itemCd) {
+    const done = store.get('adm_done', { 3: '77' });
+    if (done[empNo]) throw new Error('오늘은 이미 조찬커피를 주문하셨습니다.');
+    done[empNo] = String(itemCd); store.set('adm_done', done); return wait({ orderNo: 'A' + Date.now().toString().slice(-4) });
+  },
   async reorder(items) { for (const it of items) await mock.addCart({ menuId: it.menuId, name: it.name, options: it.options, qty: it.qty, unitPrice: it.unitPrice || 0 }); return { added: items.length, skipped: [] }; },
   async visits(q) { const v = store.get('visits', VISITS); return wait(q ? v.filter((x) => (x.company + x.visitor + x.manager).includes(q)) : v); },
   async addVisit(v) { const a = store.get('visits', VISITS); a.unshift({ id: Date.now(), ...v }); store.set('visits', a); return wait({}); },
 };
+const EMPS = [
+  { empNo: '1', name: '김도현', dept: '영업팀' }, { empNo: '2', name: '박서연', dept: '생산관리' }, { empNo: '3', name: '이준호', dept: '품질팀' },
+  { empNo: '4', name: '최유진', dept: '구매팀' }, { empNo: '5', name: '정하늘', dept: '개발팀' }, { empNo: '6', name: '강민서', dept: '총무팀' },
+  { empNo: '7', name: '문지호', dept: '인사팀' }, { empNo: '8', name: '배수아', dept: '영업팀' }, { empNo: '9', name: '신동현', dept: '개발팀' },
+];
 const VISITS = [
   { id: 1, manager: '김태호', company: '두산에너빌리티(주)', visitor: '박정호 선임연구원' },
   { id: 2, manager: '최광표', company: '두산에너빌리티(주)', visitor: '김준기' },
