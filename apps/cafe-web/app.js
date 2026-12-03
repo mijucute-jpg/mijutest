@@ -78,6 +78,8 @@ function view() {
   const pill = n && S.tab !== 'cart' && S.tab !== 'fav' ? `<button class="cartpill" data-act="tab" data-v="cart"><span>장바구니 ${n}개 보기</span>${SHOW_PRICE ? `<span>${won(cartSum())}</span>` : ''}</button>` : '';
   return `<div class="app"><div class="top"><span class="mark">Tempus 1987</span><span>${S.admin ? '<a class="ghost" href="admin.html">관리자</a>' : ''}<button class="ghost" data-act="logout">로그아웃</button></span></div>${body}</div>${pill}<nav class="tabbar" aria-label="주요 메뉴">${tab('menu', '메뉴')}${tab('search', '검색')}${tab('fav', '즐겨찾기')}${tab('cart', '장바구니')}${tab('orders', '주문내역')}</nav>`;
 }
+// 관리자 링크 표시 여부: 로그인 직후와 화면을 처음 열 때 확인한다. (관리자가 아니거나 확인에 실패하면 링크를 숨긴다)
+async function loadAdmin() { try { S.admin = !!(await api.adminCheck()).admin; } catch { S.admin = false; } }
 function render() { const y = scrollY; $('#app').innerHTML = view(); scrollTo(0, y); }
 
 async function load(tab) {
@@ -134,7 +136,7 @@ document.addEventListener('click', (e) => {
   run(async () => {
     if (a === 'tab') { scrollTo(0, 0); if (el.dataset.v !== 'fav') S.sel.clear(); await load(el.dataset.v); }
     else if (a === 'cat') { S.cat = el.dataset.v; render(); }
-    else if (a === 'logout') { await api.logout(); S.user = null; S.cart = []; render(); }
+    else if (a === 'logout') { await api.logout(); S.user = null; S.admin = false; S.cart = []; render(); }
     else if (a === 'fav') { const on = S.fav.includes(sid); if (on) await api.delFav(sid); else await api.addFav(sid); S.fav = on ? S.fav.filter((x) => x !== sid) : [...S.fav, sid]; if (on) S.sel.delete(sid); document.querySelectorAll(`[data-act=fav][data-id="${sid}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!on))); toast(on ? '즐겨찾기에서 뺐어요' : '즐겨찾기에 담았어요'); if (S.tab === 'fav' && !$('#modal')) render(); }
     else if (a === 'fsel') { if (S.sel.has(sid)) S.sel.delete(sid); else S.sel.add(sid); render(); }
     else if (a === 'fselall') { const ids = S.menu.filter((m) => S.fav.includes(m.id)).map((m) => m.id); if (ids.every((x) => S.sel.has(x))) S.sel.clear(); else ids.forEach((x) => S.sel.add(x)); render(); }
@@ -166,7 +168,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target.dataset.form; if (f !== 'login' && f !== 'search') return;
   e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
   if (f === 'search') { S.q = d.q.trim(); $('#results').innerHTML = items(matches()); document.activeElement?.blur(); return; }
-  try { const r = await api.login(d.id.trim(), d.pw); S.user = r.user; S.tab = 'menu'; await load('menu'); } catch (er) { $('#lerr').textContent = er.message; }
+  try { const r = await api.login(d.id.trim(), d.pw); S.user = r.user; S.tab = 'menu'; await loadAdmin(); await load('menu'); } catch (er) { $('#lerr').textContent = er.message; }
 });
 document.addEventListener('input', (e) => { if (e.target.name === 'q' && e.target.form?.dataset.form === 'search') { S.q = e.target.value.trim(); $('#results').innerHTML = items(matches()); } });
 function showError(er) {
@@ -175,6 +177,6 @@ function showError(er) {
 (async () => {
   try { S.user = (await api.me()).user; } catch {}
   if (!S.user) { render(); return; }
-  try { S.admin = !!(await api.adminCheck()).admin; } catch {} // 관리자가 아니거나 확인 실패면 링크를 숨긴다
+  await loadAdmin();
   try { await load('menu'); } catch (er) { showError(er); }
 })();
