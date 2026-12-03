@@ -94,7 +94,8 @@ document.addEventListener('input', (e) => {
 (async () => {
   let user = null;
   try { user = (await api.me()).user; } catch {}
-  if (!user) { message('로그인이 필요해요', '카페 주문 화면에서 로그인한 뒤 다시 열어 주세요.'); return; }
+  if (!user && CONFIG.MOCK) user = { id: 'mock', name: '샘플' }; // 파일로 열거나 ?mock 이면 로그인 없이 샘플 데이터로 보여 준다
+  if (!user) { message('로그인이 필요해요', '카페 주문 화면(같은 주소)에서 로그인한 뒤 다시 열어 주세요.'); return; }
   let admin = false;
   try { admin = !!(await api.adminCheck()).admin; } catch {}
   if (!admin) { message('관리자만 사용할 수 있어요', '관리자로 지정된 사번으로 로그인해 주세요.'); return; }
