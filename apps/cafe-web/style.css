@@ -129,6 +129,7 @@ details { background: var(--surface); border-radius: var(--r-m); padding: 12px 1
 .adperson > button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .adperson > button b { font-size: 16px; } .adperson > button span { font-size: 13px; color: var(--muted); }
 .adperson em { font-style: normal; font-size: 12px; font-weight: 700; min-height: 18px; }
+.adperson:not(.done) { cursor: pointer; }
 .adperson.open { border-color: var(--brand); background: color-mix(in oklab, var(--brand) 8%, var(--surface)); color: var(--brand); }
 .adperson.done { border-color: color-mix(in oklab, var(--ok) 30%, var(--surface)); background: color-mix(in oklab, var(--ok) 8%, var(--surface)); color: var(--ok); }
 .adperson.done > button { cursor: default; } .adperson.done > button span { color: inherit; opacity: .8; }

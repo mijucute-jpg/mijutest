@@ -40,7 +40,7 @@ function paintGrid() {
     const open = A.open === p.empNo;
     const state = p.ordered ? '✓ ' + esc(menuName(p.itemCd) || '주문 완료') : open ? '메뉴를 고르세요' : '';
     const menus = open ? `<div class="admenus">${A.items.map((m) => `<button class="btn sub s" data-act="menu" data-emp="${esc(p.empNo)}" data-item="${esc(m.itemCd)}">${esc(m.label)}</button>`).join('')}</div>` : '';
-    return `<div class="adperson${p.ordered ? ' done' : ''}${open ? ' open' : ''}"><button data-act="open" data-emp="${esc(p.empNo)}" aria-expanded="${open}" ${p.ordered ? 'disabled' : ''}><b>${esc(p.name)}</b><span>${esc(p.dept)}</span></button><em>${state}</em>${menus}</div>`;
+    return `<div class="adperson${p.ordered ? ' done' : ''}${open ? ' open' : ''}" ${p.ordered ? '' : `data-act="pick" data-emp="${esc(p.empNo)}"`}><button data-act="open" data-emp="${esc(p.empNo)}" aria-expanded="${open}" ${p.ordered ? 'disabled' : ''}><b>${esc(p.name)}</b><span>${esc(p.dept)}</span></button><em>${state}</em>${menus}</div>`;
   }).join('');
 }
 
@@ -59,7 +59,8 @@ document.addEventListener('click', (e) => {
   if (act === 'toggle') {
     A.adding = !A.adding; $('#adpanel').hidden = !A.adding; el.setAttribute('aria-expanded', A.adding); el.textContent = A.adding ? '닫기' : '+ 다른 사람 추가';
     if (A.adding) $('#adaq').focus();
-  } else if (act === 'open') { A.open = A.open === emp ? null : emp; paintGrid(); }
+  } else if (act === 'open') { A.open = A.open === emp ? null : emp; paintGrid(); } // 이름 버튼: 열기/닫기
+  else if (act === 'pick') { if (A.open !== emp) { A.open = emp; paintGrid(); } } // 카드의 다른 부분: 열기
   else if (act === 'menu') {
     const p = A.people.find((x) => x.empNo === emp); if (!p) return;
     A.busy = true;
