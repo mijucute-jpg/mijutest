@@ -148,6 +148,7 @@ public static class CafeEndpoints
                 var head = Check(await Rows(sp, "CAFE401301AP_C10", uid, ct, uid, visit));
                 var billNo = head.Count > 2 ? head[2]?.ToString()?.Trim() ?? "" : "";
                 if (billNo.Length == 0) throw new SpException("주문번호를 받지 못했습니다.");
+                await MarkWebOrder(sp, uid, uid, billNo, ct);
 
                 foreach (var r in cart)
                 {
@@ -302,6 +303,7 @@ public static class CafeEndpoints
             var head = Check(await Rows(sp, "CAFE401301AP_C10", actor, ct, empNo, visitNo));
             var billNo = head.Count > 2 ? head[2]?.ToString()?.Trim() ?? "" : "";
             if (billNo.Length == 0) throw new SpException("주문번호를 받지 못했습니다.");
+            await MarkWebOrder(sp, actor, empNo, billNo, ct);
 
             // 파라미터: 주문번호, 메뉴코드, 옵션1~5(없음), 수량 1
             Check(await Rows(sp, "CAFE401301AP_A10", actor, ct, billNo, item, "0", "0", "0", "0", "0", "1"));
@@ -320,6 +322,16 @@ public static class CafeEndpoints
             throw;
         }
         finally { Ordering.TryRemove(empNo, out _); }
+    }
+
+    /// <summary>
+    /// 웹에서 접수한 주문임을 주문 헤더에 표시한다(sql/08_web_order_flag.sql). 포스 주문과 구분하는 값이다.
+    /// 프로시저를 아직 만들기 전이면(404) 표시만 건너뛰고 주문은 그대로 진행한다.
+    /// </summary>
+    private static async Task MarkWebOrder(SpExecutor sp, string actor, string empNo, string billNo, CancellationToken ct)
+    {
+        try { Check(await Rows(sp, "CAFE404001AP_U10", actor, ct, empNo, billNo)); }
+        catch (SpException e) when (e.Status == 404) { /* 아직 SQL 을 적용하지 않은 서버 */ }
     }
 
     private static bool IsAdmin(string uid, IConfiguration cfg) =>
