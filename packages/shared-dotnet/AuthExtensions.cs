@@ -37,7 +37,10 @@ public static class CompanyWeb
                 o.Cookie.SecurePolicy = cfg.GetValue<bool>("Auth:CookieSecure")
                     ? CookieSecurePolicy.Always
                     : CookieSecurePolicy.SameAsRequest;
-                o.ExpireTimeSpan = TimeSpan.FromHours(12);
+                // Auth:SessionDays 가 0 보다 크면 그 기간 동안 로그인이 유지된다. 브라우저를 닫아도, 오래 쓰지 않아도 로그아웃되지 않고
+                // 쓸 때마다 기간이 늘어난다. 설정이 없으면 기존처럼 12시간(브라우저를 닫으면 로그아웃)이다.
+                var days = cfg.GetValue<int>("Auth:SessionDays");
+                o.ExpireTimeSpan = days > 0 ? TimeSpan.FromDays(days) : TimeSpan.FromHours(12);
                 o.SlidingExpiration = true;
                 o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
                 o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
@@ -133,7 +136,9 @@ public static class CompanyWeb
             var identity = new ClaimsIdentity(
                 new[] { new Claim(ClaimTypes.NameIdentifier, userId), new Claim(ClaimTypes.Name, userName) },
                 CookieAuthenticationDefaults.AuthenticationScheme);
-            await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+            var persistent = cfg.GetValue<int>("Auth:SessionDays") > 0; // true 면 브라우저를 닫아도 로그인이 남는다
+            await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
+                new AuthenticationProperties { IsPersistent = persistent });
 
             return Results.Json(new { user = new { id = userId, name = userName } });
         });
